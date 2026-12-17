@@ -96,6 +96,12 @@ QString SpotifyAuth::accessToken() const
     return m_flow->token();
 }
 
+void SpotifyAuth::refreshAccessToken()
+{
+    if (!m_flow->refreshToken().isEmpty())
+        m_flow->refreshTokens();
+}
+
 void SpotifyAuth::restoreSession()
 {
     if (!m_settings.hasClientId())
@@ -149,6 +155,7 @@ void SpotifyAuth::onTokenChanged(const QString &token)
 {
     if (token.isEmpty())
         return;
+    emit accessTokenChanged();
     // Имя запрашиваем один раз; при автообновлении токена профиль не меняется.
     if (m_userName.isEmpty())
         fetchProfile();

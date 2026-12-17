@@ -9,6 +9,8 @@
 
 #include "core/Settings.h"
 #include "core/TokenStore.h"
+#include "player/PlayerController.h"
+#include "spotify/SpotifyApi.h"
 #include "spotify/SpotifyAuth.h"
 #include "tray/TrayIcon.h"
 
@@ -93,6 +95,8 @@ int main(int argc, char *argv[])
     // исчезнуть раньше, чем объект auth, на который оно ссылается.
     TokenStore tokenStore;
     SpotifyAuth auth(settings, tokenStore);
+    SpotifyApi api(auth);                  // HTTP-запросы к Web API (берёт токен у auth)
+    PlayerController player(api, auth);    // «пульт» для UI: что играет, устройства
 
     // Движок QML: читает Main.qml и создаёт из него окно.
     QQmlApplicationEngine engine;
@@ -113,6 +117,7 @@ int main(int argc, char *argv[])
         { "keyringAvailable", TokenStore::isPersistent() },
         { "redirectUri", settings.redirectUri() },
         { "auth", QVariant::fromValue(&auth) },
+        { "player", QVariant::fromValue(&player) },
     });
 
     engine.loadFromModule("AudioPlayer", "Main");

@@ -1,0 +1,92 @@
+#pragma once
+
+#include <QJsonObject>
+#include <QList>
+#include <QString>
+#include <QStringList>
+#include <QUrl>
+
+#include <optional>
+
+// Простые структуры с данными Spotify. Никакой логики — только поля и разбор из JSON.
+// Каждая умеет создать себя из куска ответа Web API: Track::fromJson(obj).
+//
+// Почему struct, а не QObject: это просто «значения» (как int или QString) — их можно
+// копировать, сравнивать, класть в списки. QObject-ы копировать нельзя.
+//
+// Форматы ответов: https://developer.spotify.com/documentation/web-api/reference
+
+namespace spotify {
+
+struct Artist {
+    QString id;
+    QString name;
+
+    static Artist fromJson(const QJsonObject &obj);
+};
+
+struct Album {
+    QString id;
+    QString name;
+    QUrl imageUrl;   // самая большая обложка (Spotify отдаёт список от большой к маленькой)
+
+    static Album fromJson(const QJsonObject &obj);
+};
+
+struct Track {
+    QString id;
+    QString uri;         // "spotify:track:…" — так трек передаётся в команды воспроизведения
+    QString name;
+    QList<Artist> artists;
+    Album album;
+    int durationMs = 0;
+
+    // «Исполнитель 1, Исполнитель 2» — для подписи под названием.
+    QString artistNames() const;
+
+    static Track fromJson(const QJsonObject &obj);
+};
+
+struct Playlist {
+    QString id;
+    QString uri;
+    QString name;
+    QUrl imageUrl;
+    int trackCount = 0;
+
+    static Playlist fromJson(const QJsonObject &obj);
+};
+
+// Устройство Spotify Connect: телефон, компьютер, колонка, librespot…
+struct Device {
+    QString id;
+    QString name;
+    QString type;            // "Computer", "Smartphone", "Speaker"…
+    bool isActive = false;   // на нём сейчас идёт воспроизведение
+    int volumePercent = -1;  // -1 = устройство не сообщает громкость
+
+    static Device fromJson(const QJsonObject &obj);
+    static QList<Device> listFromJson(const QJsonObject &response);   // ответ /me/player/devices
+};
+
+// Ответ GET /v1/me/player — что сейчас играет и где.
+struct PlaybackState {
+    bool isPlaying = false;
+    int progressMs = 0;
+    bool shuffle = false;
+    QString repeat;               // "off", "track", "context"
+    Device device;
+    std::optional<Track> track;   // пусто, если играет реклама или подкаст
+
+    static PlaybackState fromJson(const QJsonObject &obj);
+};
+
+struct UserProfile {
+    QString id;
+    QString displayName;
+    QString product;   // "premium", "free"… — для управления воспроизведением нужен premium
+
+    static UserProfile fromJson(const QJsonObject &obj);
+};
+
+} // namespace spotify

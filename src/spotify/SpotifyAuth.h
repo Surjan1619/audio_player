@@ -47,8 +47,13 @@ public:
     QString userName() const { return m_userName; }
     QString errorString() const { return m_errorString; }
 
-    // Текущий access-токен — для запросов к Web API (этап 4).
+    // Текущий access-токен — для запросов к Web API (SpotifyApi).
     QString accessToken() const;
+
+    // Получить новый access-токен по refresh-токену прямо сейчас.
+    // SpotifyApi вызывает это, если сервер ответил 401 (токен истёк раньше, чем мы думали).
+    // Результат — сигнал accessTokenChanged().
+    void refreshAccessToken();
 
     void restoreSession();
     Q_INVOKABLE void login();
@@ -58,6 +63,7 @@ signals:
     void stateChanged();
     void userNameChanged();
     void errorStringChanged();
+    void accessTokenChanged();   // пришёл новый access-токен (вход, обновление)
 
 private:
     void setState(State state);

@@ -1,0 +1,41 @@
+{
+  "device": {
+    "id": "device-laptop-1",
+    "is_active": true,
+    "is_private_session": false,
+    "is_restricted": false,
+    "name": "Ноутбук",
+    "type": "Computer",
+    "volume_percent": 64,
+    "supports_volume": true
+  },
+  "repeat_state": "context",
+  "shuffle_state": false,
+  "context": { "type": "playlist", "uri": "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M" },
+  "timestamp": 1765900000000,
+  "progress_ms": 45210,
+  "is_playing": true,
+  "item": {
+    "album": {
+      "id": "album-1",
+      "name": "Test Album",
+      "images": [
+        { "url": "https://i.scdn.co/image/large640", "height": 640, "width": 640 },
+        { "url": "https://i.scdn.co/image/medium300", "height": 300, "width": 300 },
+        { "url": "https://i.scdn.co/image/small64", "height": 64, "width": 64 }
+      ]
+    },
+    "artists": [
+      { "id": "artist-1", "name": "Artist One" },
+      { "id": "artist-2", "name": "Artist Two" }
+    ],
+    "duration_ms": 213573,
+    "explicit": false,
+    "id": "4uLU6hMCjMI75M1A2tKUQC",
+    "name": "Test Song",
+    "type": "track",
+    "uri": "spotify:track:4uLU6hMCjMI75M1A2tKUQC"
+  },
+  "currently_playing_type": "track",
+  "actions": { "disallows": { "resuming": true } }
+}

@@ -31,6 +31,12 @@ qt_add_executable(audio_player
     src/core/TokenStore.cpp
     src/spotify/SpotifyAuth.h
     src/spotify/SpotifyAuth.cpp
+    src/spotify/SpotifyApi.h
+    src/spotify/SpotifyApi.cpp
+    src/spotify/Models.h
+    src/spotify/Models.cpp
+    src/player/PlayerController.h
+    src/player/PlayerController.cpp
 )
 
 # QtKeychain — хранение токенов в системном keyring (gnome-keyring / KWallet).
@@ -53,6 +59,7 @@ qt_add_qml_module(audio_player
     VERSION 1.0
     QML_FILES
         qml/Main.qml
+        qml/NowPlayingCard.qml
 )
 
 # src — чтобы писать #include "core/Settings.h".
@@ -61,6 +68,7 @@ qt_add_qml_module(audio_player
 target_include_directories(audio_player PRIVATE
     src
     src/spotify
+    src/player
 )
 
 target_link_libraries(audio_player PRIVATE
@@ -71,3 +79,7 @@ target_link_libraries(audio_player PRIVATE
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(audio_player PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+# Юнит-тесты: cmake --build build && ctest --test-dir build --output-on-failure
+enable_testing()
+add_subdirectory(tests)

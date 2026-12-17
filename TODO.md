@@ -57,14 +57,17 @@
 
 ## Этап 4. Клиент Spotify Web API
 
-- [ ] Класс `SpotifyApi` (один `QNetworkAccessManager`, заголовок `Authorization: Bearer …`)
-- [ ] Структуры данных: `Track`, `Artist`, `Album`, `Playlist`, `Device`, `PlaybackState` (простые `struct`, парсинг из `QJsonObject`)
-- [ ] `GET /v1/me` — проверить, что токен работает, показать имя пользователя
-- [ ] `GET /v1/me/player` — текущее состояние воспроизведения
-- [ ] `GET /v1/me/player/devices` — список устройств Connect
-- [ ] Обработка ошибок: 401 → обновить токен и повторить; 429 → подождать `Retry-After`; 404 «no active device»
-- [ ] 📖 Асинхронность в Qt: почему мы не ждём ответ сети, а подписываемся на сигнал `finished`
-- [ ] Юнит-тесты парсинга JSON (`Qt Test`, сохранённые примеры ответов в `tests/data/`)
+- [x] Класс `SpotifyApi` (один `QNetworkAccessManager`, заголовок `Authorization: Bearer …`)
+- [x] Структуры данных в `Models.h`: `Track`, `Artist`, `Album`, `Playlist`, `Device`, `PlaybackState`, `UserProfile`
+- [x] `GET /v1/me`, `GET /v1/me/player`, `GET /v1/me/player/devices`
+- [x] Ошибки: 401 → обновить токен и повторить; 429 → подождать `Retry-After`; 204 → «ничего не играет»
+- [x] `PlayerController` (пока только чтение) + карточка «Сейчас играет» в окне, кнопка «Обновить»
+- [x] Юнит-тесты парсинга JSON (`Qt Test`, примеры ответов в `tests/data/`): `ctest --test-dir build --output-on-failure`
+- [x] **Проверить:** включить музыку в Spotify на телефоне/компьютере → «Обновить» → видно трек, обложку, устройство
+- [ ] 📖 Асинхронность в Qt: почему `getPlaybackState()` ничего не возвращает, а вызывает callback (`SpotifyApi.h`)
+- [ ] 📖 `std::optional`: как в `PlaybackState` записано «трека может не быть» (реклама, подкаст)
+- [ ] Упражнение: показать в окне тип подписки (`UserProfile::product`) через `SpotifyApi::getProfile`
+- [ ] Упражнение: добавить тест для `Track` без альбомных картинок (`images: []` → пустой `imageUrl`)
 
 ## Этап 5. Плеер: управление и реальный звук
 
