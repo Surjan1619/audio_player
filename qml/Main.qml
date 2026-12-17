@@ -6,7 +6,7 @@ import QtQuick.Controls
 ApplicationWindow {
     id: root
     width: 1000
-    height: 700
+    height: 780
     minimumWidth: 640
     minimumHeight: 400
     visible: true

@@ -2,38 +2,46 @@
 
 #include "spotify/Models.h"
 
+#include <QElapsedTimer>
 #include <QObject>
-#include <QStringList>
+#include <QTimer>
 #include <QUrl>
+#include <QVariantList>
 #include <QtQml/qqmlregistration.h>
 
 class SpotifyApi;
 class SpotifyAuth;
+namespace spotify { struct ApiError; }   // объявлена в SpotifyApi.h; здесь хватает «предварительного» объявления
 
-// «Пульт» плеера — то, что видит UI.
+// «Пульт» плеера — то, с чем работает UI (главное окно, позже — верхняя панель и трей).
 //
-// Этап 4 (сейчас): только ЧИТАЕТ состояние — что играет, на каком устройстве, какие устройства есть.
-// Этап 5: добавятся команды play/pause/next/… и автоматический опрос раз в секунду.
+// Что делает:
+//   • раз в несколько секунд спрашивает у Spotify, что играет (Web API сам событий не присылает);
+//   • между опросами сам «двигает» прогресс трека, чтобы полоска шла плавно;
+//   • выполняет команды: play/pause, next/previous, перемотка, громкость, смена устройства.
 //
-// Данные из SpotifyApi приходят структурами (spotify::PlaybackState), а QML удобнее простые
-// свойства — поэтому здесь они «разложены» по отдельным Q_PROPERTY: title, artists, coverUrl…
+// Команды «оптимистичные»: интерфейс меняется сразу (например, ⏸ → ▶), а через полсекунды
+// мы перепроверяем настоящее состояние у Spotify. Так кнопки ощущаются мгновенными.
 class PlayerController : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
     QML_UNCREATABLE("Создаётся в main.cpp")
 
-    // Все свойства меняются вместе, поэтому у них один общий сигнал stateChanged.
+    // Свойства трека и устройства меняются вместе → общий сигнал stateChanged.
     Q_PROPERTY(bool hasPlayback READ hasPlayback NOTIFY stateChanged)
     Q_PROPERTY(bool isPlaying READ isPlaying NOTIFY stateChanged)
     Q_PROPERTY(QString title READ title NOTIFY stateChanged)
     Q_PROPERTY(QString artists READ artists NOTIFY stateChanged)
     Q_PROPERTY(QString albumName READ albumName NOTIFY stateChanged)
     Q_PROPERTY(QUrl coverUrl READ coverUrl NOTIFY stateChanged)
-    Q_PROPERTY(int progressMs READ progressMs NOTIFY stateChanged)
     Q_PROPERTY(int durationMs READ durationMs NOTIFY stateChanged)
     Q_PROPERTY(QString deviceName READ deviceName NOTIFY stateChanged)
-    Q_PROPERTY(QStringList deviceNames READ deviceNames NOTIFY devicesChanged)
+    Q_PROPERTY(int volume READ volume NOTIFY stateChanged)   // -1 = устройство не даёт менять громкость
+    // Прогресс меняется несколько раз в секунду — отдельный сигнал, чтобы не перерисовывать всё.
+    Q_PROPERTY(int progressMs READ progressMs NOTIFY progressChanged)
+    // Список устройств для QML: [{id, name, type, isActive}, …]
+    Q_PROPERTY(QVariantList devices READ devices NOTIFY devicesChanged)
     Q_PROPERTY(QString errorString READ errorString NOTIFY errorStringChanged)
 
 public:
@@ -45,27 +53,57 @@ public:
     QString artists() const { return track() ? track()->artistNames() : QString(); }
     QString albumName() const { return track() ? track()->album.name : QString(); }
     QUrl coverUrl() const { return track() ? track()->album.imageUrl : QUrl(); }
-    int progressMs() const { return m_state ? m_state->progressMs : 0; }
     int durationMs() const { return track() ? track()->durationMs : 0; }
     QString deviceName() const { return m_state ? m_state->device.name : QString(); }
-    QStringList deviceNames() const;
+    // -1, если громкость неизвестна или устройство не разрешает её менять (supports_volume: false)
+    int volume() const
+    {
+        return (m_state && m_state->device.supportsVolume) ? m_state->device.volumePercent : -1;
+    }
+    int progressMs() const;
+    QVariantList devices() const;
     QString errorString() const { return m_errorString; }
 
     // Спросить у Spotify текущее состояние и список устройств.
     Q_INVOKABLE void refresh();
 
+    // Команды
+    Q_INVOKABLE void togglePlay();
+    Q_INVOKABLE void play();
+    Q_INVOKABLE void pause();
+    Q_INVOKABLE void next();
+    Q_INVOKABLE void previous();
+    Q_INVOKABLE void seek(int positionMs);
+    Q_INVOKABLE void setVolume(int percent);
+    Q_INVOKABLE void transferTo(const QString &deviceId);
+
 signals:
     void stateChanged();
+    void progressChanged();
     void devicesChanged();
     void errorStringChanged();
+    void trackChanged();   // сменился трек (по id) — пригодится для анимации обложки и уведомлений
 
 private:
     const spotify::Track *track() const;
+    void applyState(const std::optional<spotify::PlaybackState> &state);
+    void refreshSoon();   // перепроверить состояние вскоре после команды
+    void onCommandFinished(const spotify::ApiError &error);   // общий обработчик ответа на команду
     void setError(const QString &message);
+    void onLoginStateChanged();
 
     SpotifyApi &m_api;
     SpotifyAuth &m_auth;
+
     std::optional<spotify::PlaybackState> m_state;   // пусто = ничего не играет
     QList<spotify::Device> m_devices;
     QString m_errorString;
+
+    // Прогресс: m_state->progressMs — значение на момент последнего ответа Spotify,
+    // m_progressClock — сколько времени прошло с тех пор. Текущая позиция = их сумма (если играет).
+    QElapsedTimer m_progressClock;
+
+    QTimer m_pollTimer;       // опрос Spotify
+    QTimer m_progressTimer;   // перерисовка прогресса
+    QTimer m_refreshSoonTimer;
 };

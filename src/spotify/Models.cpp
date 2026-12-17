@@ -70,6 +70,8 @@ Device Device::fromJson(const QJsonObject &obj)
     d.isActive = obj.value("is_active").toBool();
     // volume_percent может быть null — тогда toInt(-1) вернёт -1
     d.volumePercent = obj.value("volume_percent").toInt(-1);
+    // Если поля нет (старые ответы) — считаем, что можно, раз громкость вообще известна.
+    d.supportsVolume = obj.value("supports_volume").toBool(d.volumePercent >= 0);
     return d;
 }
 

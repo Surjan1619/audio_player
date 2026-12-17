@@ -65,12 +65,17 @@ private slots:
     void devicesList()
     {
         const QList<Device> devices = Device::listFromJson(loadJson("devices.json"));
-        QCOMPARE(devices.size(), 2);
+        QCOMPARE(devices.size(), 3);
         QCOMPARE(devices[0].name, QStringLiteral("Ноутбук"));
         QCOMPARE(devices[0].isActive, true);
         QCOMPARE(devices[1].name, QStringLiteral("Колонка"));
         QCOMPARE(devices[1].isActive, false);
         QCOMPARE(devices[1].volumePercent, -1);   // volume_percent: null → -1
+        QCOMPARE(devices[0].supportsVolume, true);
+        QCOMPARE(devices[1].supportsVolume, false);
+        // Громкость известна, но менять её нельзя (так ответил ваш телефон: «Cannot control device volume»)
+        QCOMPARE(devices[2].volumePercent, 100);
+        QCOMPARE(devices[2].supportsVolume, false);
     }
 
     void profile()

@@ -2,6 +2,7 @@
 
 #include "SpotifyAuth.h"
 
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -68,6 +69,57 @@ void SpotifyApi::getDevices(QObject *context, Callback<QList<spotify::Device>> d
             });
 }
 
+// --- Команды воспроизведения ---
+// Все устроены одинаково: запрос без полезного ответа, в callback отдаём только ошибку.
+
+namespace {
+SpotifyApi::RawCallback onlyError(SpotifyApi::DoneCallback done)
+{
+    return [done](const QByteArray &, const ApiError &error) { done(error); };
+}
+}
+
+void SpotifyApi::play(QObject *context, DoneCallback done)
+{
+    request("PUT", "/me/player/play", {}, context, onlyError(std::move(done)));
+}
+
+void SpotifyApi::pause(QObject *context, DoneCallback done)
+{
+    request("PUT", "/me/player/pause", {}, context, onlyError(std::move(done)));
+}
+
+void SpotifyApi::next(QObject *context, DoneCallback done)
+{
+    request("POST", "/me/player/next", {}, context, onlyError(std::move(done)));
+}
+
+void SpotifyApi::previous(QObject *context, DoneCallback done)
+{
+    request("POST", "/me/player/previous", {}, context, onlyError(std::move(done)));
+}
+
+void SpotifyApi::seek(int positionMs, QObject *context, DoneCallback done)
+{
+    request("PUT", QStringLiteral("/me/player/seek?position_ms=%1").arg(qMax(0, positionMs)), {},
+            context, onlyError(std::move(done)));
+}
+
+void SpotifyApi::setVolume(int percent, QObject *context, DoneCallback done)
+{
+    request("PUT", QStringLiteral("/me/player/volume?volume_percent=%1").arg(qBound(0, percent, 100)),
+            {}, context, onlyError(std::move(done)));
+}
+
+void SpotifyApi::transferPlayback(const QString &deviceId, bool play, QObject *context,
+                                  DoneCallback done)
+{
+    // Тело запроса: {"device_ids": ["…"], "play": true}
+    const QJsonObject body{ { "device_ids", QJsonArray{ deviceId } }, { "play", play } };
+    request("PUT", "/me/player", QJsonDocument(body).toJson(QJsonDocument::Compact), context,
+            onlyError(std::move(done)));
+}
+
 // --- Низкоуровневая часть ---
 
 void SpotifyApi::request(const QByteArray &verb, const QString &path, const QByteArray &body,
@@ -84,6 +136,9 @@ void SpotifyApi::send(const QByteArray &verb, const QString &path, const QByteAr
     req.setRawHeader("Authorization", "Bearer " + m_auth.accessToken().toUtf8());
     if (!body.isEmpty())
         req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
+    // Spotify отвечает 411 Length Required на PUT/POST без этого заголовка, даже с пустым телом.
+    if (verb != "GET")
+        req.setHeader(QNetworkRequest::ContentLengthHeader, body.size());
 
     QNetworkReply *reply = m_network->sendCustomRequest(req, verb, body);
 

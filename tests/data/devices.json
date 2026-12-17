@@ -19,6 +19,14 @@
       "type": "Speaker",
       "volume_percent": null,
       "supports_volume": false
+    },
+    {
+      "id": "device-phone-1",
+      "is_active": false,
+      "name": "Телефон",
+      "type": "Smartphone",
+      "volume_percent": 100,
+      "supports_volume": false
     }
   ]
 }

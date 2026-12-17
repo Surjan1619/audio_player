@@ -64,6 +64,7 @@ struct Device {
     QString type;            // "Computer", "Smartphone", "Speaker"…
     bool isActive = false;   // на нём сейчас идёт воспроизведение
     int volumePercent = -1;  // -1 = устройство не сообщает громкость
+    bool supportsVolume = false;   // можно ли менять громкость через API (у многих телефонов — нет)
 
     static Device fromJson(const QJsonObject &obj);
     static QList<Device> listFromJson(const QJsonObject &response);   // ответ /me/player/devices

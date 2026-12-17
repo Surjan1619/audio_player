@@ -56,7 +56,22 @@ public:
     // GET /v1/me/player/devices — список устройств Spotify Connect
     void getDevices(QObject *context, Callback<QList<spotify::Device>> done);
 
-    // Низкоуровневый запрос — на нём построены методы выше, пригодится на этапе 5 (PUT/POST).
+    // --- Команды воспроизведения (нужен Premium) ---
+    // Ответ на команду — только «получилось или нет», поэтому callback принимает одну ошибку.
+    // Частые ошибки: 404 «No active device» (нигде не открыт Spotify),
+    //                403 «Restriction violated» (например, «назад» на первом треке).
+    using DoneCallback = std::function<void(const spotify::ApiError &error)>;
+
+    void play(QObject *context, DoneCallback done);                    // PUT  /me/player/play
+    void pause(QObject *context, DoneCallback done);                   // PUT  /me/player/pause
+    void next(QObject *context, DoneCallback done);                    // POST /me/player/next
+    void previous(QObject *context, DoneCallback done);                // POST /me/player/previous
+    void seek(int positionMs, QObject *context, DoneCallback done);    // PUT  /me/player/seek
+    void setVolume(int percent, QObject *context, DoneCallback done);  // PUT  /me/player/volume
+    // PUT /me/player — перенести воспроизведение на другое устройство Spotify Connect
+    void transferPlayback(const QString &deviceId, bool play, QObject *context, DoneCallback done);
+
+    // Низкоуровневый запрос — на нём построены методы выше.
     // path — относительно https://api.spotify.com/v1, например "/me/player/next".
     // В done приходят: тело ответа (может быть пустым при 204) и ошибка.
     using RawCallback = std::function<void(const QByteArray &body, const spotify::ApiError &error)>;

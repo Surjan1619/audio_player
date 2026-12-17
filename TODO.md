@@ -71,15 +71,20 @@
 
 ## Этап 5. Плеер: управление и реальный звук
 
-- [ ] Класс `PlayerController`: `play()`, `pause()`, `next()`, `previous()`, `seek()`, `setVolume()`, `transferTo(deviceId)`
-- [ ] Опрос `GET /v1/me/player` раз в 1–2 с (Web API не присылает события сам), между опросами — локально «тикать» прогресс
-- [ ] Сигналы `trackChanged`, `isPlayingChanged`, `progressChanged` — на них подписывается UI
-- [ ] **Звук, вариант A (по умолчанию):** управлять уже запущенным клиентом (официальный Spotify, телефон) через Connect
-- [ ] **Звук, вариант B:** свой Connect-девайс на этом компьютере через `librespot`
-  - [ ] Поставить: `cargo install librespot` (или бинарник `spotifyd`) — в apt Ubuntu их нет
+- [x] Команды в `SpotifyApi`: play, pause, next, previous, seek, volume, transferPlayback
+- [x] `PlayerController`: `togglePlay()`, `next()`, `previous()`, `seek()`, `setVolume()`, `transferTo(deviceId)`
+- [x] Опрос `GET /me/player`: раз в 2 с, когда играет, раз в 5 с — на паузе; между опросами прогресс «тикает» локально (`QElapsedTimer`)
+- [x] Оптимистичные команды: ⏸/▶ меняется сразу, через 0,5 с — перепроверка у Spotify
+- [x] Сигналы `stateChanged`, `progressChanged`, `devicesChanged`, `trackChanged`
+- [x] В карточке: кнопки ⏮ ⏯ ⏭, ползунок перемотки, громкость, список устройств (клик — перенести воспроизведение)
+- [x] Понятные ошибки: 404 «нет активного устройства», 403 «Spotify не разрешил команду»
+- [x] **Проверить:** ⏯, ⏭, ⏮, перемотка, громкость, переключение между телефоном и компьютером
+- [ ] 📖 `QElapsedTimer` + `progressMs()`: как прогресс идёт плавно без запроса к сети каждые 250 мс
+- [ ] 📖 Почему в слайдере `Connections` вместо привязки `value: player.progressMs` (комментарий в `NowPlayingCard.qml`)
+- [ ] **Звук, вариант B (по желанию):** свой Connect-девайс через `librespot`
+  - [ ] Поставить Rust (`sudo apt install cargo`) и `cargo install librespot` — сейчас ни cargo, ни librespot нет
   - [ ] Класс `LibrespotProcess` (`QProcess`): запуск `librespot --name "AudioPlayer" --backend pulseaudio …`, перезапуск при падении
   - [ ] После запуска найти наш девайс в `/me/player/devices` и сделать `transferTo`
-- [ ] Выбор устройства в UI
 - [ ] 📖 Ограничения: Premium, DRM, ToS — раздел «Звук» в ARCHITECTURE.md
 
 ## Этап 6. Главное окно (QML)
