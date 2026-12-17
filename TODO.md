@@ -1,0 +1,134 @@
+# TODO — Spotify-плеер на C++/Qt 6
+
+Двигаемся сверху вниз. Каждый пункт — маленький шаг, который можно сделать за вечер.
+После каждого этапа программа должна собираться и запускаться.
+
+Обозначения: `[ ]` — не сделано, `[x]` — сделано, 📖 — что почитать/понять перед шагом.
+
+---
+
+## Этап 0. Окружение
+
+- [x] Поставить зависимости (одна команда, см. README → «Сборка»)
+- [x] Spotify Premium есть — управление воспроизведением через Web API будет работать
+- [ ] `git init`, первый коммит (`.gitignore` уже есть — секреты и `build/` в git не попадут)
+- [ ] 📖 Прочитать `docs/ARCHITECTURE.md` целиком — 10 минут, зато потом понятно, куда что класть
+
+## Этап 1. Каркас CMake + Qt ✅ (собран и запущен 2026-12-17)
+
+- [x] `CMakeLists.txt`: Qt 6 (Core, Gui, Widgets, Qml, Quick), C++20
+- [x] `src/main.cpp`: `QApplication` + `QQmlApplicationEngine`
+- [x] `qml/Main.qml`: пустое тёмное окно
+- [x] `src/tray/TrayIcon`: иконка в трее с меню «Показать / Выйти»
+- [x] Закрытие окна прячет его в трей, а не завершает программу
+- [x] Собрать у себя: `cmake -B build -G Ninja && cmake --build build && ./build/audio_player`
+- [ ] Проверить трей: зелёная иконка справа вверху, меню «Показать / спрятать», «Выйти»
+- [ ] 📖 Разобраться в каждой строке `main.cpp` и `CMakeLists.txt` (там подробные комментарии)
+- [ ] Упражнение: добавить в меню трея пункт «О программе», который показывает `QMessageBox`
+
+## Этап 2. Настройки и секреты
+
+- [ ] Класс `Settings` (обёртка над `QSettings`) — файл `~/.config/audio_player/audio_player.conf`
+- [ ] Хранить там `client_id` Spotify (он не секретный, но в репозиторий всё равно не кладём)
+- [ ] Можно переопределить через переменную окружения `SPOTIFY_CLIENT_ID`
+- [ ] Поставить `qtkeychain-qt6-dev`, класс `TokenStore` — токены хранятся в GNOME Keyring, а не в файле
+- [ ] 📖 Почему токены нельзя хранить в обычном файле и тем более в git
+
+## Этап 3. Авторизация Spotify (OAuth 2.0 Authorization Code + PKCE)
+
+- [ ] Зарегистрировать приложение на https://developer.spotify.com/dashboard
+  - Redirect URI: `http://127.0.0.1:8888/callback` (Spotify **не принимает** `localhost`, только `127.0.0.1`)
+  - Client secret **не нужен** — для PKCE хватает client id
+- [ ] 📖 Как работает PKCE: `code_verifier` → SHA-256 → `code_challenge` (схема в ARCHITECTURE.md)
+- [ ] Поставить `qt6-networkauth-dev`, класс `SpotifyAuth` на базе `QOAuth2AuthorizationCodeFlow` + `QOAuthHttpServerReplyHandler` (PKCE встроен с Qt 6.8)
+- [ ] Scopes: `user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private playlist-modify-private playlist-modify-public user-library-read`
+- [ ] Открыть браузер (`QDesktopServices::openUrl`), поймать redirect на локальном сервере, получить токены
+- [ ] Сохранить `refresh_token` в `TokenStore`; при старте — тихо обновлять `access_token`
+- [ ] Автообновление токена за минуту до истечения (`QTimer`)
+- [ ] Кнопка «Войти / Выйти» в окне
+- [ ] Тест: войти, перезапустить программу — повторный вход не требуется
+
+## Этап 4. Клиент Spotify Web API
+
+- [ ] Класс `SpotifyApi` (один `QNetworkAccessManager`, заголовок `Authorization: Bearer …`)
+- [ ] Структуры данных: `Track`, `Artist`, `Album`, `Playlist`, `Device`, `PlaybackState` (простые `struct`, парсинг из `QJsonObject`)
+- [ ] `GET /v1/me` — проверить, что токен работает, показать имя пользователя
+- [ ] `GET /v1/me/player` — текущее состояние воспроизведения
+- [ ] `GET /v1/me/player/devices` — список устройств Connect
+- [ ] Обработка ошибок: 401 → обновить токен и повторить; 429 → подождать `Retry-After`; 404 «no active device»
+- [ ] 📖 Асинхронность в Qt: почему мы не ждём ответ сети, а подписываемся на сигнал `finished`
+- [ ] Юнит-тесты парсинга JSON (`Qt Test`, сохранённые примеры ответов в `tests/data/`)
+
+## Этап 5. Плеер: управление и реальный звук
+
+- [ ] Класс `PlayerController`: `play()`, `pause()`, `next()`, `previous()`, `seek()`, `setVolume()`, `transferTo(deviceId)`
+- [ ] Опрос `GET /v1/me/player` раз в 1–2 с (Web API не присылает события сам), между опросами — локально «тикать» прогресс
+- [ ] Сигналы `trackChanged`, `isPlayingChanged`, `progressChanged` — на них подписывается UI
+- [ ] **Звук, вариант A (по умолчанию):** управлять уже запущенным клиентом (официальный Spotify, телефон) через Connect
+- [ ] **Звук, вариант B:** свой Connect-девайс на этом компьютере через `librespot`
+  - [ ] Поставить: `cargo install librespot` (или бинарник `spotifyd`) — в apt Ubuntu их нет
+  - [ ] Класс `LibrespotProcess` (`QProcess`): запуск `librespot --name "AudioPlayer" --backend pulseaudio …`, перезапуск при падении
+  - [ ] После запуска найти наш девайс в `/me/player/devices` и сделать `transferTo`
+- [ ] Выбор устройства в UI
+- [ ] 📖 Ограничения: Premium, DRM, ToS — раздел «Звук» в ARCHITECTURE.md
+
+## Этап 6. Главное окно (QML)
+
+- [ ] Тема: `Theme.qml` (синглтон) — цвета, шрифты, отступы, длительности анимаций в одном месте
+- [ ] Каркас: боковая панель (Главная / Поиск / Библиотека) + контент + нижний плеер-бар
+- [ ] Экспорт C++-объектов в QML (`QML_ELEMENT` / `QML_SINGLETON`): `Player`, `Auth`, `Library`
+- [ ] Плеер-бар: обложка, название, исполнитель, слайдер прогресса, громкость, кнопки
+- [ ] Загрузка обложек с кэшем на диске (`QNetworkDiskCache`)
+- [ ] Экран «Библиотека»: список плейлистов (`QAbstractListModel` → `ListView`)
+- [ ] Экран плейлиста: треки, двойной клик — играть
+- [ ] Своя рамка окна (frameless) — по желанию, позже; сначала со штатной рамкой
+
+## Этап 7. Верхняя панель + трей
+
+- [ ] Трей: название трека в подсказке, пункты Prev / Play-Pause / Next в меню
+- [ ] Клик по иконке — показать/спрятать главное окно
+- [ ] **MPRIS** (D-Bus `org.mpris.MediaPlayer2`, модуль Qt DBus): GNOME сам покажет наш плеер в выпадающей
+      панели часов и будет работать с медиаклавишами — самый «родной» способ для GNOME
+- [ ] Компактная панель `TopBar.qml`: окно-полоска (~36 px) вверху экрана: обложка, название, ⏮ ⏯ ⏭, кнопка «+» (поиск)
+- [ ] Позиционирование (см. ARCHITECTURE.md → «Wayland и верхняя панель»):
+  - [ ] KDE / Sway / Hyprland: `LayerShellQt` (протокол wlr-layer-shell) — настоящая панель с резервированием места
+  - [ ] GNOME (у тебя сейчас он): layer-shell не поддерживается → панель через XWayland, флаги `Qt::WindowStaysOnTopHint | Qt::FramelessWindowHint | Qt::Tool`
+  - [ ] (позже, опционально) маленькое GNOME Shell расширение, которое общается с плеером по D-Bus
+- [ ] Горячая клавиша показать/спрятать панель (GNOME «Свои сочетания клавиш» → `audio_player --toggle-bar`; single-instance через `QLocalServer`)
+
+## Этап 8. Анимации и темы
+
+- [ ] Переходы между экранами (`StackView` с кастомными `pushEnter/popExit`)
+- [ ] Плавная смена обложки (cross-fade двух `Image`)
+- [ ] Бегущая строка для длинных названий в TopBar
+- [ ] Hover/press-эффекты на кнопках (`Behavior on scale`, `ColorAnimation`)
+- [ ] Цвет фона от обложки (доминантный цвет картинки, считаем в C++)
+- [ ] Появление/скрытие TopBar (выезд сверху, `NumberAnimation on y`)
+- [ ] Светлая/тёмная тема, переключатель в настройках
+- [ ] Проверить, что анимации не грузят CPU, когда окно скрыто
+
+## Этап 9. Поиск и очередь
+
+- [ ] `GET /v1/search?type=track,album,artist,playlist` с задержкой ввода 300 мс (debounce)
+- [ ] Экран поиска в главном окне
+- [ ] Быстрый поиск из TopBar (кнопка «+» → поле → результаты)
+- [ ] Действия над треком: «Играть сейчас», «В очередь» (`POST /v1/me/player/queue`), «Добавить в плейлист» (`POST /v1/playlists/{id}/items`)
+- [ ] Просмотр очереди (`GET /v1/me/player/queue`)
+- [ ] Уведомление (`QSystemTrayIcon::showMessage`) «Добавлено в очередь»
+
+## Этап 10. Упаковка и полировка
+
+- [ ] Иконка в нескольких размерах + `.desktop`-файл
+- [ ] `cmake --install` (`GNUInstallDirs`)
+- [ ] Автозапуск (`~/.config/autostart/audio_player.desktop`) — опция в настройках
+- [ ] Логи в файл (`qInstallMessageHandler`)
+- [ ] Пакет: AppImage (`linuxdeploy` + qt-плагин) или Flatpak
+- [ ] CI на GitHub Actions: сборка + тесты
+- [ ] README со скриншотами
+
+---
+
+## Идеи на потом
+- Тексты песен (стороннее API), визуализатор (только с librespot — у него можно взять PCM через pipe-бэкенд)
+- Мини-режим главного окна
+- Локальные файлы (`QMediaPlayer`) как второй источник музыки

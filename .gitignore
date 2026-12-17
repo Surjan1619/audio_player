@@ -1,0 +1,18 @@
+# Сборка
+build/
+build-*/
+CMakeUserPresets.json
+CMakeLists.txt.user*
+.qtcreator/
+compile_commands.json
+.cache/
+
+# Секреты — НИКОГДА не коммитить.
+# client_id храним в ~/.config/audio_player/, токены — в системном keyring.
+.env
+*.env
+secrets.*
+*.token
+tokens.json
+*.conf
+*.ini
