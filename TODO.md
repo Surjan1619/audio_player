@@ -11,7 +11,7 @@
 
 - [x] Поставить зависимости (одна команда, см. README → «Сборка»)
 - [x] Spotify Premium есть — управление воспроизведением через Web API будет работать
-- [ ] `git init`, первый коммит (`.gitignore` уже есть — секреты и `build/` в git не попадут)
+- [x] `git init`, первый коммит (`.gitignore` уже есть — секреты и `build/` в git не попадут)
 - [ ] 📖 Прочитать `docs/ARCHITECTURE.md` целиком — 10 минут, зато потом понятно, куда что класть
 
 ## Этап 1. Каркас CMake + Qt ✅ (собран и запущен 2026-12-17)
@@ -28,25 +28,32 @@
 
 ## Этап 2. Настройки и секреты
 
-- [ ] Класс `Settings` (обёртка над `QSettings`) — файл `~/.config/audio_player/audio_player.conf`
-- [ ] Хранить там `client_id` Spotify (он не секретный, но в репозиторий всё равно не кладём)
-- [ ] Можно переопределить через переменную окружения `SPOTIFY_CLIENT_ID`
-- [ ] Поставить `qtkeychain-qt6-dev`, класс `TokenStore` — токены хранятся в GNOME Keyring, а не в файле
-- [ ] 📖 Почему токены нельзя хранить в обычном файле и тем более в git
+- [x] Класс `Settings` (обёртка над `QSettings`) — файл `~/.config/audio_player/audio_player.conf`
+- [x] Хранить там `client_id` Spotify (он не секретный, но в репозиторий всё равно не кладём)
+- [x] Можно переопределить через переменную окружения `SPOTIFY_CLIENT_ID`
+- [x] Аргументы командной строки (`QCommandLineParser`): `--help`, `--client-id <id>`, `--test-keychain`
+- [x] Класс `TokenStore` — keyring через QtKeychain; без него токен только в памяти (на диск не пишется)
+- [x] Поставить `qtkeychain-qt6-dev`, пересобрать — «QtKeychain найден»
+- [x] Проверить: `./build/audio_player --test-keychain` → «Постоянное хранилище: да», «совпадает ✔»
+- [x] Зарегистрировать приложение на developer.spotify.com и сохранить id: `./build/audio_player --client-id <id>`
+- [ ] 📖 Почему токены нельзя хранить в обычном файле и тем более в git (комментарий в `TokenStore.h`)
+- [ ] 📖 Асинхронность: почему `TokenStore::load()` ничего не возвращает, а испускает сигнал `loaded`
 
 ## Этап 3. Авторизация Spotify (OAuth 2.0 Authorization Code + PKCE)
 
-- [ ] Зарегистрировать приложение на https://developer.spotify.com/dashboard
-  - Redirect URI: `http://127.0.0.1:8888/callback` (Spotify **не принимает** `localhost`, только `127.0.0.1`)
-  - Client secret **не нужен** — для PKCE хватает client id
+- [x] Зарегистрировать приложение (Redirect URI `http://127.0.0.1:8888/callback`, client secret не нужен)
+- [x] Поставить `qt6-networkauth-dev`, класс `SpotifyAuth` на базе `QOAuth2AuthorizationCodeFlow` + `QOAuthHttpServerReplyHandler`
+- [x] Scopes: `user-read-private user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private playlist-modify-private playlist-modify-public user-library-read`
+- [x] Открыть браузер (`QDesktopServices::openUrl`), поймать redirect на локальном сервере, получить токены
+- [x] Сохранять `refresh_token` в `TokenStore`; при старте — тихо обновлять `access_token` (`restoreSession()`)
+- [x] Автообновление токена за минуту до истечения (`setAutoRefresh` + `setRefreshLeadTime(60s)` — Qt делает сам)
+- [x] Кнопка «Войти / Выйти» в окне, имя пользователя из `GET /v1/me`
+- [x] **Тест 1:** нажать «Войти» → браузер → «Принять» → в окне «вы вошли как <имя>»
+- [ ] **Тест 2:** закрыть программу (трей → «Выйти»), запустить снова — имя появляется само, без браузера
+- [ ] **Тест 3:** «Выйти» → перезапуск — снова нужно входить
 - [ ] 📖 Как работает PKCE: `code_verifier` → SHA-256 → `code_challenge` (схема в ARCHITECTURE.md)
-- [ ] Поставить `qt6-networkauth-dev`, класс `SpotifyAuth` на базе `QOAuth2AuthorizationCodeFlow` + `QOAuthHttpServerReplyHandler` (PKCE встроен с Qt 6.8)
-- [ ] Scopes: `user-read-playback-state user-modify-playback-state user-read-currently-playing playlist-read-private playlist-modify-private playlist-modify-public user-library-read`
-- [ ] Открыть браузер (`QDesktopServices::openUrl`), поймать redirect на локальном сервере, получить токены
-- [ ] Сохранить `refresh_token` в `TokenStore`; при старте — тихо обновлять `access_token`
-- [ ] Автообновление токена за минуту до истечения (`QTimer`)
-- [ ] Кнопка «Войти / Выйти» в окне
-- [ ] Тест: войти, перезапустить программу — повторный вход не требуется
+- [ ] 📖 Как QML узнаёт, что `auth.userName` изменился: `Q_PROPERTY(... NOTIFY userNameChanged)` → привязка в Main.qml
+- [x] Закоммитить этапы 2–3
 
 ## Этап 4. Клиент Spotify Web API
 
