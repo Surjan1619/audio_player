@@ -33,9 +33,18 @@ Window {
     readonly property int shadowMargin: 28
     readonly property bool hasTrack: player.hasPlayback && player.title.length > 0
     property bool expanded: false
-    readonly property size collapsedSize: Qt.size(hasTrack ? 320 : 210, 42)
+    // Ширина свёрнутой капсулы плавно меняется, когда появляется/пропадает трек.
+    property real collapsedWidth: hasTrack ? 320 : 210
+    Behavior on collapsedWidth { NumberAnimation { duration: Theme.slow; easing.type: Easing.InOutCubic } }
+    readonly property size collapsedSize: Qt.size(collapsedWidth, 42)
     readonly property size expandedSize: Qt.size(470, 150)
-    readonly property size targetSize: expanded ? expandedSize : collapsedSize
+    readonly property size targetSize: expanded ? expandedSize : Qt.size(hasTrack ? 320 : 210, 42)
+
+    // «Раскрытость» 0 → 1. Одно число управляет всем: размером капсулы и прозрачностью
+    // обоих видов. Анимируется только оно, поэтому всё движется согласованно, без рывков.
+    property real openness: expanded ? 1 : 0
+    Behavior on openness { NumberAnimation { duration: 380; easing.type: Easing.InOutCubic } }
+    function mix(a, b, t) { return a + (b - a) * t }   // плавный переход от a к b
 
     Component.onCompleted: controller.attach(bar)
 
@@ -46,18 +55,36 @@ Window {
     }
     function updateMask() { controller.setMask(maskFor(targetSize)) }
     onVisibleChanged: if (visible) updateMask()
-    onCollapsedSizeChanged: if (!expanded) updateMask()
+    onHasTrackChanged: if (!expanded) updateMask()
     onExpandedChanged: {
         if (expanded)
             updateMask()          // раскрываемся — сразу даём место
         else
             shrinkMask.restart()  // сворачиваемся — уменьшаем маску после анимации
     }
-    Timer { id: shrinkMask; interval: 650; onTriggered: if (!bar.expanded) bar.updateMask() }
+    Timer { id: shrinkMask; interval: 420; onTriggered: if (!bar.expanded) bar.updateMask() }
 
     // Раскрыть чуть с задержкой (не реагировать на случайный пролёт мыши), свернуть — с запасом.
     Timer { id: expandTimer; interval: 120; onTriggered: bar.expanded = true }
     Timer { id: collapseTimer; interval: 450; onTriggered: bar.expanded = false }
+
+    // Наведение отслеживаем на всём окне, а не на капсуле. «Осязаемая» часть окна — это маска:
+    // она меняется только в начале раскрытия и после сворачивания, а не каждый кадр, как размер
+    // капсулы. Поэтому раскрытие и сворачивание не перебивают друг друга.
+    Item {
+        anchors.fill: parent
+        HoverHandler {
+            onHoveredChanged: {
+                if (hovered) {
+                    collapseTimer.stop()
+                    expandTimer.restart()
+                } else {
+                    expandTimer.stop()
+                    collapseTimer.restart()
+                }
+            }
+        }
+    }
 
     // ---------- Свечение вокруг капсулы ----------
     // Мягкое цветное сияние: «дышит», пока играет музыка, и вспыхивает при смене трека.
@@ -99,29 +126,13 @@ Window {
         id: island
         anchors.horizontalCenter: parent.horizontalCenter
         y: 4
-        width: bar.targetSize.width
-        height: bar.targetSize.height
+        width: bar.mix(bar.collapsedSize.width, bar.expandedSize.width, bar.openness)
+        height: bar.mix(bar.collapsedSize.height, bar.expandedSize.height, bar.openness)
         radius: Math.min(height / 2, 30)
         color: "#0a0a0f"
         border.color: Qt.rgba(1, 1, 1, 0.08)
         clip: true
 
-        // Пружина: размер «проскакивает» цель и мягко возвращается — как у живого предмета.
-        Behavior on width { SpringAnimation { spring: 4; damping: 0.32; epsilon: 0.4 } }
-        Behavior on height { SpringAnimation { spring: 4; damping: 0.34; epsilon: 0.4 } }
-
-        HoverHandler {
-            id: hover
-            onHoveredChanged: {
-                if (hovered) {
-                    collapseTimer.stop()
-                    expandTimer.restart()
-                } else {
-                    expandTimer.stop()
-                    collapseTimer.restart()
-                }
-            }
-        }
 
         // ================= Свёрнутый вид =================
         Item {
@@ -129,9 +140,9 @@ Window {
             anchors.fill: parent
             anchors.leftMargin: 7
             anchors.rightMargin: 16
-            opacity: bar.expanded ? 0 : 1
+            // Исчезает в первой трети раскрытия.
+            opacity: Math.max(0, 1 - bar.openness * 3)
             visible: opacity > 0
-            Behavior on opacity { NumberAnimation { duration: Theme.fast } }
 
             // Обложка-«пластинка»: круглая и крутится, пока играет.
             CoverImage {
@@ -169,7 +180,7 @@ Window {
                     readonly property real overflow: Math.max(0, implicitWidth - marqueeBox.width)
 
                     SequentialAnimation on x {
-                        running: marquee.overflow > 0 && !bar.expanded
+                        running: marquee.overflow > 0 && bar.openness === 0
                         loops: Animation.Infinite
                         PauseAnimation { duration: 1800 }
                         NumberAnimation { to: -marquee.overflow; duration: marquee.overflow * 28; easing.type: Easing.InOutQuad }
@@ -192,21 +203,16 @@ Window {
         // ================= Раскрытый вид =================
         Item {
             id: full
-            anchors.fill: parent
-            anchors.margins: 16
-            opacity: bar.expanded ? 1 : 0
+            // Размер — сразу конечный (а не «по капсуле»), чтобы ничего не перестраивалось
+            // во время анимации. Появляется только в последней трети раскрытия, когда капсула
+            // уже почти полного размера, — поэтому обложка не бывает обрезанной.
+            x: 16
+            y: 16
+            width: bar.expandedSize.width - 32
+            height: bar.expandedSize.height - 32
+            opacity: Math.max(0, (bar.openness - 0.7) / 0.3)
             visible: opacity > 0
-            // Содержимое проявляется чуть позже, чем начинает расти капсула, и «подъезжает».
-            Behavior on opacity {
-                SequentialAnimation {
-                    PauseAnimation { duration: bar.expanded ? 110 : 0 }
-                    NumberAnimation { duration: Theme.normal }
-                }
-            }
-            transform: Translate {
-                y: bar.expanded ? 0 : -10
-                Behavior on y { NumberAnimation { duration: Theme.slow; easing.type: Easing.OutCubic } }
-            }
+            transform: Translate { y: (1 - full.opacity) * -8 }   // чуть «подъезжает» сверху
 
             // Обложка: клик — открыть главное окно.
             CoverImage {
@@ -262,8 +268,7 @@ Window {
                     Connections {
                         target: bar.player
                         function onProgressChanged() {
-                            if (!progress.pressed)
-                                progress.value = bar.player.progressMs
+                            progress.glideTo(bar.player.progressMs)
                         }
                     }
                     onPressedChanged: if (!pressed) bar.player.seek(Math.round(value))

@@ -115,8 +115,7 @@ Rectangle {
                     Connections {
                         target: bar.player
                         function onProgressChanged() {
-                            if (!progress.pressed)
-                                progress.value = bar.player.progressMs
+                            progress.glideTo(bar.player.progressMs)
                         }
                     }
                     onPressedChanged: if (!pressed) bar.player.seek(Math.round(value))
