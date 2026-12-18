@@ -96,7 +96,7 @@ int main(int argc, char *argv[])
     const QCommandLineOption screenshotOption(
         "screenshot", "Сохранить снимок окна в <file> через 10 секунд и выйти.", "file");
     const QCommandLineOption screenshotPageOption(
-        "screenshot-page", "Какую страницу открыть для снимка: home, library, playlist, liked, status.",
+        "screenshot-page", "Какую страницу открыть для снимка: home, library, playlist, liked, status, search:<запрос>, search-album:<запрос>, topbar-expanded, topbar-devices, topbar-peek.",
         "page", "home");
     parser.addOption(screenshotOption);
     parser.addOption(screenshotPageOption);
@@ -328,11 +328,23 @@ int main(int argc, char *argv[])
                 QMetaObject::invokeMethod(window, "openPlaylist", Q_ARG(QVariant, 0));
             else if (page == QLatin1String("liked"))
                 QMetaObject::invokeMethod(window, "openLiked");
-            else if (page == QLatin1String("topbar-expanded")) {
-                // Раскрыть панель-«остров», как при наведении мыши.
-                for (QWindow *w : QGuiApplication::topLevelWindows())
-                    if (w != window && w->property("expanded").isValid())
+            else if (page.startsWith(QLatin1String("topbar-"))) {
+                // Виды панели-«острова»:
+                //   topbar-expanded — раскрыта, как при наведении мыши;
+                //   topbar-devices  — раскрыта и открыт список устройств;
+                //   topbar-peek     — уведомление «Сейчас играет».
+                for (QWindow *w : QGuiApplication::topLevelWindows()) {
+                    if (w == window || !w->property("expanded").isValid())
+                        continue;
+                    if (page == QLatin1String("topbar-peek")) {
+                        // Уведомление само прячется через 3 с — включаем его прямо перед снимком.
+                        QTimer::singleShot(4500, w, [w] { w->setProperty("peeking", true); });
+                    } else {
                         w->setProperty("expanded", true);
+                        if (page == QLatin1String("topbar-devices"))
+                            w->setProperty("devicesOpen", true);
+                    }
+                }
             } else if (page != QLatin1String("home") && page != QLatin1String("topbar"))
                 QMetaObject::invokeMethod(window, "navigate", Q_ARG(QVariant, page));
         });

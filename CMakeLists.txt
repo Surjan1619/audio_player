@@ -91,6 +91,7 @@ qt_add_qml_module(audio_player
         qml/IconButton.qml
         qml/SeekBar.qml
         qml/CoverImage.qml
+        qml/CrossfadeCover.qml
         qml/Equalizer.qml
         qml/Sidebar.qml
         qml/PlayerBar.qml

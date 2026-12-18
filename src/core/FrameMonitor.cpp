@@ -3,12 +3,20 @@
 #include <QDebug>
 #include <QQuickWindow>
 
+#include <atomic>
+#include <chrono>
+#include <memory>
+
 namespace {
-constexpr qint64 kSmoothGapMs = 30;   // кадры чаще — значит, идёт анимация
-constexpr qint64 kHitchMs = 50;       // пауза длиннее посреди анимации — рывок
-constexpr qint64 kIdleMs = 300;       // пауза ещё длиннее — скорее перерыв между анимациями
+constexpr qint64 kSlowFrameMs = 50;   // кадр дольше — глаз заметит подёргивание
 constexpr int kLagTickMs = 10;
 constexpr qint64 kLagReportMs = 80;
+
+qint64 nowMs()
+{
+    using namespace std::chrono;
+    return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+}
 }
 
 FrameMonitor::FrameMonitor(QQuickWindow *mainWindow, QObject *parent)
@@ -30,18 +38,27 @@ FrameMonitor::FrameMonitor(QQuickWindow *mainWindow, QObject *parent)
 
 void FrameMonitor::watch(QQuickWindow *window, const QString &name)
 {
-    m_windows.insert(window, { name, {}, 1000, 0 });
-    m_windows[window].sinceLastFrame.start();
-    // afterAnimating приходит в основном потоке на каждом кадре окна.
-    connect(window, &QQuickWindow::afterAnimating, this, [this, window] {
-        WindowStats &s = m_windows[window];
-        const qint64 gap = s.sinceLastFrame.restart();
-        if (s.pendingHitch > 0 && gap <= kSmoothGapMs)   // после паузы кадры снова частые
-            qInfo().noquote() << QStringLiteral("[рывки] %1: запинка %2 мс посреди анимации (главное окно: %3)")
-                                     .arg(s.name).arg(s.pendingHitch).arg(mainState());
-        s.pendingHitch = (s.lastGap <= kSmoothGapMs && gap > kHitchMs && gap < kIdleMs) ? gap : 0;
-        s.lastGap = gap;
-    });
+    // Сигналы ниже приходят в потоке отрисовки (у каждого окна он свой), поэтому время
+    // начала кадра храним в atomic, а печатать отправляем в основной поток (QueuedConnection).
+    auto frameStart = std::make_shared<std::atomic<qint64>>(0);
+    connect(window, &QQuickWindow::beforeSynchronizing, this, [frameStart] {
+        frameStart->store(nowMs());
+    }, Qt::DirectConnection);
+    connect(window, &QQuickWindow::frameSwapped, this, [this, frameStart, name] {
+        const qint64 start = frameStart->exchange(0);
+        if (start == 0)
+            return;
+        const qint64 took = nowMs() - start;
+        if (took > kSlowFrameMs)
+            QMetaObject::invokeMethod(this, [this, name, took] { reportSlowFrame(name, took); },
+                                      Qt::QueuedConnection);
+    }, Qt::DirectConnection);
+}
+
+void FrameMonitor::reportSlowFrame(const QString &name, qint64 ms)
+{
+    qInfo().noquote() << QStringLiteral("[рывки] %1: кадр рисовался %2 мс (главное окно: %3)")
+                             .arg(name).arg(ms).arg(mainState());
 }
 
 QString FrameMonitor::mainState() const

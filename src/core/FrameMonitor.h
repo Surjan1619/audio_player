@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QElapsedTimer>
-#include <QHash>
 #include <QObject>
 #include <QTimer>
 
@@ -10,9 +9,11 @@ class QQuickWindow;
 // Датчик рывков — для отладки плавности. Включается флагом --debug-frames или
 // переменной AUDIO_PLAYER_DEBUG_FRAMES=1 и пишет в терминал только настоящие заминки:
 //
-//   • «рывок»: кадры шли часто, потом пауза 50–300 мс, и снова часто — то есть анимация
-//     не закончилась, а запнулась (глаз видит подёргивание). Паузы длиннее — это обычно
-//     промежуток между двумя анимациями, их не считаем;
+//   • «долгий кадр»: от начала подготовки кадра (beforeSynchronizing) до его вывода
+//     на экран (frameSwapped) прошло больше 50 мс. Меряем в потоке отрисовки, поэтому
+//     видно и то, что основной поток не замечает: например, когда оконная система
+//     придерживает показ кадра. Паузы, когда кадр просто не нужен (ничего не движется),
+//     сюда не попадают — раньше датчик по паузам между кадрами путал их с рывками;
 //   • «основной поток занят»: таймер на 10 мс сработал с опозданием больше 80 мс —
 //     значит, цикл событий что-то держало (тяжёлая работа, ожидание видеокарты).
 //
@@ -28,14 +29,9 @@ public:
 private:
     QString mainState() const;
 
-    struct WindowStats {
-        QString name;
-        QElapsedTimer sinceLastFrame;
-        qint64 lastGap = 1000;
-        qint64 pendingHitch = 0;   // подозрительная пауза: рывок, если следом кадры снова частые
-    };
+    void reportSlowFrame(const QString &name, qint64 ms);
+
     QQuickWindow *m_main;
-    QHash<QQuickWindow *, WindowStats> m_windows;
     QTimer m_lagTimer;
     QElapsedTimer m_lagClock;
 };
