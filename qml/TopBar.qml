@@ -42,7 +42,8 @@ Window {
     // «Раскрытость» 0 → 1. Одно число управляет всем: размером капсулы и прозрачностью
     // обоих видов. Анимируется только оно, поэтому всё движется согласованно, без рывков.
     property real openness: expanded ? 1 : 0
-    Behavior on openness { NumberAnimation { duration: 380; easing.type: Easing.InOutCubic } }
+    // OutCubic — быстрый старт и мягкая остановка: реакция ощущается мгновенной.
+    Behavior on openness { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
     function mix(a, b, t) { return a + (b - a) * t }   // плавный переход от a к b
 
     Component.onCompleted: controller.attach(bar)
@@ -66,11 +67,11 @@ Window {
         else
             shrinkMask.restart()  // сворачиваемся — уменьшаем маску после анимации
     }
-    Timer { id: shrinkMask; interval: 420; onTriggered: if (!bar.expanded) bar.updateMask() }
+    Timer { id: shrinkMask; interval: 280; onTriggered: if (!bar.expanded) bar.updateMask() }
 
     // Раскрыть чуть с задержкой (не реагировать на случайный пролёт мыши), свернуть — с запасом.
-    Timer { id: expandTimer; interval: 120; onTriggered: bar.expanded = true }
-    Timer { id: collapseTimer; interval: 450; onTriggered: bar.expanded = false }
+    Timer { id: expandTimer; interval: 50; onTriggered: bar.expanded = true }
+    Timer { id: collapseTimer; interval: 300; onTriggered: bar.expanded = false }
 
     // Наведение отслеживаем на всём окне, а не на капсуле. «Осязаемая» часть окна — это маска:
     // она меняется только в начале раскрытия и после сворачивания, а не каждый кадр, как размер

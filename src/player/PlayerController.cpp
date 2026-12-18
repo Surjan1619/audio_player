@@ -13,7 +13,8 @@ namespace {
 constexpr int kPollPlayingMs = 2000;   // когда играет — чаще, чтобы быстро заметить смену трека
 constexpr int kPollIdleMs = 5000;      // на паузе или когда ничего не играет — реже
 constexpr int kProgressTickMs = 250;   // плавность полоски прогресса (это локально, без сети)
-constexpr int kRefreshAfterCommandMs = 500;   // Spotify нужно мгновение, чтобы выполнить команду
+constexpr int kRefreshAfterCommandMs = 250;   // первая перепроверка после команды (запрос ~0.25 с)
+constexpr int kFollowUpRefreshMs = 1000;      // вторая — если Spotify не успел применить команду к первой
 }
 
 PlayerController::PlayerController(SpotifyApi &api, SpotifyAuth &auth, QObject *parent)
@@ -37,6 +38,10 @@ PlayerController::PlayerController(SpotifyApi &api, SpotifyAuth &auth, QObject *
     m_refreshSoonTimer.setSingleShot(true);
     m_refreshSoonTimer.setInterval(kRefreshAfterCommandMs);
     connect(&m_refreshSoonTimer, &QTimer::timeout, this, &PlayerController::refresh);
+
+    m_followUpTimer.setSingleShot(true);
+    m_followUpTimer.setInterval(kFollowUpRefreshMs);
+    connect(&m_followUpTimer, &QTimer::timeout, this, &PlayerController::refresh);
 
     connect(&m_auth, &SpotifyAuth::stateChanged, this, &PlayerController::onLoginStateChanged);
 }
@@ -249,6 +254,12 @@ void PlayerController::pause()
 
 void PlayerController::next()
 {
+    // Оптимистично: новый трек начнётся с начала — сразу обнуляем полоску.
+    // Название узнаем только из ответа Spotify (через ~0.25 с).
+    if (m_state) {
+        m_state->progressMs = 0;
+        applyState(m_state);
+    }
     m_api.next(this, [this](const ApiError &e) { onCommandFinished(e); });
 }
 
@@ -295,7 +306,9 @@ void PlayerController::onCommandFinished(const ApiError &error)
         setError(error.message);
     }
     // В любом случае — перепроверить настоящее состояние (и откатить оптимистичное, если не вышло).
+    // Дважды: быстро (обычно Spotify уже успел) и через секунду — на случай, если не успел.
     refreshSoon();
+    m_followUpTimer.start();
 }
 
 void PlayerController::refreshSoon()

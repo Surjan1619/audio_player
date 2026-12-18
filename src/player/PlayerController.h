@@ -124,4 +124,5 @@ private:
     QTimer m_pollTimer;       // опрос Spotify
     QTimer m_progressTimer;   // перерисовка прогресса
     QTimer m_refreshSoonTimer;
+    QTimer m_followUpTimer;   // повторная перепроверка через секунду после команды
 };
