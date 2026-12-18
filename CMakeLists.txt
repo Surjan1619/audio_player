@@ -39,6 +39,8 @@ qt_add_executable(audio_player
     src/player/PlayerController.cpp
     src/player/LibrespotProcess.h
     src/player/LibrespotProcess.cpp
+    src/player/SpotifyClientProcess.h
+    src/player/SpotifyClientProcess.cpp
 )
 
 # QtKeychain — хранение токенов в системном keyring (gnome-keyring / KWallet).

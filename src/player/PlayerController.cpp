@@ -76,6 +76,12 @@ void PlayerController::refresh()
         if (error.isError())
             return;   // ошибку уже покажет запрос выше
         m_devices = devices;
+        if (qEnvironmentVariableIsSet("AUDIO_PLAYER_DEBUG")) {
+            QStringList names;
+            for (const spotify::Device &d : devices)
+                names << d.name + (d.isActive ? QStringLiteral(" (активно)") : QString());
+            qInfo().noquote() << "Устройства:" << names.join(QStringLiteral(", "));
+        }
         emit devicesChanged();
         maybeTransferToPreferred();
     });

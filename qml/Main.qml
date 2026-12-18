@@ -21,6 +21,7 @@ ApplicationWindow {
     required property SpotifyAuth auth     // живой объект из C++: свойства обновляются сами
     required property PlayerController player
     required property LibrespotProcess librespot
+    required property SpotifyClientProcess spotifyClient
 
     readonly property bool loggedIn: auth.state === SpotifyAuth.LoggedIn
     readonly property bool busy: auth.state === SpotifyAuth.LoggingIn
@@ -109,6 +110,17 @@ ApplicationWindow {
                                                             : "Свой звук: выключен (нужен вход)"
                     hint: st === LibrespotProcess.NotInstalled ? "cargo install librespot --locked --features pulseaudio-backend"
                                                                : root.librespot.errorString
+                }
+                StatusRow {
+                    visible: root.spotifyClient.state !== SpotifyClientProcess.NotInstalled
+                    ok: root.spotifyClient.state === SpotifyClientProcess.Running
+                    label: root.spotifyClient.state === SpotifyClientProcess.Running
+                           ? (root.spotifyClient.startedByUs ? "Официальный Spotify запущен в фоне"
+                                                             : "Официальный Spotify (запущен вами)")
+                           : "Официальный Spotify: не запущен"
+                    hint: root.spotifyClient.state === SpotifyClientProcess.Running
+                          ? "Звук играет через него; закроется вместе с программой, если запускали мы"
+                          : "Запустится сам, если librespot не работает"
                 }
             }
 

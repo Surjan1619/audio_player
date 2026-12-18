@@ -93,6 +93,10 @@
         (`error audio key 0 1`, известная проблема librespot #1649 — сервер Spotify, не наш код, исправления пока нет)
   - [x] Защита: 3 отказа в ключе подряд → librespot останавливается и выключается в настройках (`librespot/enabled=false`),
         программа работает как пульт; включить снова: `./build/audio_player --enable-librespot`
+  - [x] Запасной путь: `SpotifyClientProcess` — если librespot не работает, программа сама запускает
+        официальный Spotify (`/usr/bin/spotify`) в фоне и переносит на него воспроизведение;
+        если Spotify уже открыт вами — использует его и не закрывает; запущенный нами закрывается при выходе
+  - [ ] (по желанию) `sudo apt install xdotool` — тогда окно официального Spotify сворачивается само
   - [ ] Время от времени проверять: обновить librespot (`cargo install librespot --locked --features pulseaudio-backend`)
         и запустить с `--enable-librespot` — вдруг Spotify/librespot починили
   - [ ] 📖 `QProcess`: как программа запускает другую программу и читает её вывод построчно (`onOutput`)
