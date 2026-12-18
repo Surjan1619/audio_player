@@ -14,6 +14,7 @@
 #include "library/LibraryController.h"
 #include "player/LibrespotProcess.h"
 #include "player/PlayerController.h"
+#include "platform/TopBarController.h"
 #include "player/SpotifyClientProcess.h"
 #include "spotify/SpotifyApi.h"
 #include "spotify/SpotifyAuth.h"
@@ -57,6 +58,13 @@ int main(int argc, char *argv[])
     // Системный стиль (Fusion и т.п.) часть настроек игнорирует. Переменную, заданную вами, не трогаем.
     if (!qEnvironmentVariableIsSet("QT_QUICK_CONTROLS_STYLE"))
         qputenv("QT_QUICK_CONTROLS_STYLE", "Basic");
+
+    // GNOME на Wayland не даёт программам ставить окна в нужное место, а панели-«острову»
+    // нужно стоять вверху по центру. Поэтому в GNOME работаем через XWayland (платформа xcb).
+    // Платформу Qt выбирает при создании QApplication, так что решаем это до него.
+    // Отменить: QT_QPA_PLATFORM=wayland ./build/audio_player (панель тогда встанет, куда решит GNOME).
+    if (TopBarController::shouldUseXWayland())
+        qputenv("QT_QPA_PLATFORM", "xcb");
 
     // QApplication (а не QGuiApplication), потому что QSystemTrayIcon и QMenu — из модуля Widgets.
     QApplication app(argc, argv);
@@ -168,6 +176,7 @@ int main(int argc, char *argv[])
     // Библиотека: плейлисты, «Любимые треки», треки открытого плейлиста (этап 6).
     LibraryController library(api, auth, player);
     CachingNetworkFactory coverCache;
+    TopBarController topBar;   // панель-«остров» вверху экрана
 
     // Движок QML: читает Main.qml и создаёт из него окно.
     QQmlApplicationEngine engine;
@@ -191,6 +200,7 @@ int main(int argc, char *argv[])
         { "auth", QVariant::fromValue(&auth) },
         { "player", QVariant::fromValue(&player) },
         { "library", QVariant::fromValue(&library) },
+        { "topBar", QVariant::fromValue(&topBar) },
         { "librespot", QVariant::fromValue(&librespot) },
         { "spotifyClient", QVariant::fromValue(&spotifyClient) },
     });
@@ -217,6 +227,11 @@ int main(int argc, char *argv[])
         }
     });
     QObject::connect(&tray, &TrayIcon::quitRequested, &app, &QApplication::quit);
+    // Галочка «Панель вверху экрана» в трее ↔ настройка topBar.enabled.
+    tray.setTopBarChecked(topBar.isEnabled());
+    QObject::connect(&tray, &TrayIcon::topBarToggled, &topBar, &TopBarController::setEnabled);
+    QObject::connect(&topBar, &TopBarController::enabledChanged, &tray,
+                     [&] { tray.setTopBarChecked(topBar.isEnabled()); });
     tray.show();
 
     // Если уже входили раньше — тихо восстановить сессию по refresh-токену из keyring.
@@ -231,13 +246,28 @@ int main(int argc, char *argv[])
                 QMetaObject::invokeMethod(window, "openPlaylist", Q_ARG(QVariant, 0));
             else if (page == QLatin1String("liked"))
                 QMetaObject::invokeMethod(window, "openLiked");
-            else if (page != QLatin1String("home"))
+            else if (page == QLatin1String("topbar-expanded")) {
+                // Раскрыть панель-«остров», как при наведении мыши.
+                for (QWindow *w : QGuiApplication::topLevelWindows())
+                    if (w != window && w->property("expanded").isValid())
+                        w->setProperty("expanded", true);
+            } else if (page != QLatin1String("home") && page != QLatin1String("topbar"))
                 QMetaObject::invokeMethod(window, "navigate", Q_ARG(QVariant, page));
         });
         QTimer::singleShot(10000, window, [window, file] {
             // grabWindow рисует наше окно в картинку сам — работает и под Wayland.
             const bool ok = window->grabWindow().save(file);
             qInfo() << (ok ? "Снимок сохранён:" : "Не удалось сохранить снимок:") << file;
+            // Остальные видимые окна (панель вверху) — в файлы с суффиксом: shot-topbar.png.
+            for (QWindow *w : QGuiApplication::topLevelWindows()) {
+                auto *quick = qobject_cast<QQuickWindow *>(w);
+                if (!quick || quick == window || !quick->isVisible())
+                    continue;
+                QString extra = file;
+                extra.insert(extra.lastIndexOf('.'), QStringLiteral("-topbar"));
+                quick->grabWindow().save(extra);
+                qInfo() << "Снимок панели:" << extra << "позиция" << quick->position();
+            }
             QCoreApplication::quit();
         });
     }

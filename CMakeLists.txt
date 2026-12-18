@@ -47,6 +47,8 @@ qt_add_executable(audio_player
     src/library/LibraryController.cpp
     src/core/CachingNetworkFactory.h
     src/core/CachingNetworkFactory.cpp
+    src/platform/TopBarController.h
+    src/platform/TopBarController.cpp
 )
 
 # QtKeychain — хранение токенов в системном keyring (gnome-keyring / KWallet).
@@ -86,6 +88,7 @@ qt_add_qml_module(audio_player
         qml/PlaceholderPage.qml
         qml/StatusPage.qml
         qml/LoginPage.qml
+        qml/TopBar.qml
 )
 
 # src — чтобы писать #include "core/Settings.h".
@@ -96,6 +99,7 @@ target_include_directories(audio_player PRIVATE
     src/spotify
     src/player
     src/library
+    src/platform
 )
 
 target_link_libraries(audio_player PRIVATE

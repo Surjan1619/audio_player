@@ -29,6 +29,7 @@ ApplicationWindow {
     required property LibraryController library
     required property LibrespotProcess librespot
     required property SpotifyClientProcess spotifyClient
+    required property TopBarController topBar
 
     readonly property bool loggedIn: auth.state === SpotifyAuth.LoggedIn
 
@@ -80,6 +81,18 @@ ApplicationWindow {
                                              spotifyClient: root.spotifyClient
                                              keyringAvailable: root.keyringAvailable
                                              redirectUri: root.redirectUri } }
+
+    // ---------- Панель-«остров» вверху экрана (отдельное окно) ----------
+    TopBar {
+        player: root.player
+        controller: root.topBar
+        visible: root.loggedIn && root.topBar.enabled
+        onOpenMainWindow: {
+            root.show()
+            root.raise()
+            root.requestActivate()
+        }
+    }
 
     // ---------- Экран входа ----------
     LoginPage {

@@ -1,6 +1,8 @@
 #include "TrayIcon.h"
 
+#include <QAction>
 #include <QMenu>
+#include <QSignalBlocker>
 #include <QPainter>
 #include <QPixmap>
 
@@ -13,6 +15,10 @@ TrayIcon::TrayIcon(QObject *parent)
 
     // Меню по правому клику. Пункты Prev / Play / Next добавим на этапе 7.
     m_menu->addAction("Показать / спрятать окно", this, &TrayIcon::toggleWindowRequested);
+    // Пункт с галочкой: включить/выключить панель вверху экрана.
+    m_topBarAction = m_menu->addAction("Панель вверху экрана");
+    m_topBarAction->setCheckable(true);
+    connect(m_topBarAction, &QAction::toggled, this, &TrayIcon::topBarToggled);
     m_menu->addSeparator();
     m_menu->addAction("Выйти", this, &TrayIcon::quitRequested);
     setContextMenu(m_menu);
@@ -25,6 +31,12 @@ TrayIcon::TrayIcon(QObject *parent)
 TrayIcon::~TrayIcon()
 {
     delete m_menu;
+}
+
+void TrayIcon::setTopBarChecked(bool checked)
+{
+    const QSignalBlocker blocker(m_topBarAction);   // не отправлять topBarToggled в ответ
+    m_topBarAction->setChecked(checked);
 }
 
 void TrayIcon::onActivated(QSystemTrayIcon::ActivationReason reason)
@@ -43,10 +55,10 @@ QIcon TrayIcon::makeIcon()
     QPainter p(&pix);
     p.setRenderHint(QPainter::Antialiasing);
     p.setPen(Qt::NoPen);
-    p.setBrush(QColor("#1ed760"));          // зелёный круг
+    p.setBrush(QColor("#8f72ff"));          // фиолетовый круг — цвет акцента из Theme.qml
     p.drawEllipse(4, 4, 56, 56);
 
-    p.setBrush(QColor("#121212"));          // тёмный треугольник «play»
+    p.setBrush(QColor("#ffffff"));          // белый треугольник «play»
     const QPointF play[] = { {26, 18}, {26, 46}, {48, 32} };
     p.drawPolygon(play, 3);
 

@@ -200,6 +200,23 @@ PlayerController видит «Audio Player (<host>)» в /me/player/devices
    Это бесплатно даёт «управление из верхней полосы» самым родным способом.
 5. Позже, по желанию, — своё GNOME Shell расширение с кнопками прямо в системной панели, говорящее с нами по D-Bus.
 
+### Как сделано сейчас (GNOME)
+
+- `TopBarController::shouldUseXWayland()` — до создания `QApplication`: сессия Wayland + GNOME +
+  панель включена + переменная `QT_QPA_PLATFORM` не задана → `QT_QPA_PLATFORM=xcb`. Вся программа
+  работает через XWayland (в GNOME включено `xwayland-native-scaling`, поэтому без размытия).
+  Отменить: `QT_QPA_PLATFORM=wayland ./build/audio_player`.
+- `TopBar.qml` — отдельное `Window` (`transientParent: null`, чтобы не пряталось с главным), флаги
+  `Tool | Frameless | StaysOnTop | DoesNotAcceptFocus | BypassWindowManagerHint`. Последний делает окно
+  override-redirect: GNOME им не управляет — позиция точная, нет уведомления «готово», окно на всех
+  рабочих столах.
+- `TopBarController::attach()` ставит окно по центру верхнего края `QScreen::availableGeometry()`
+  (то есть под полосой GNOME) и переставляет при смене экрана.
+- Окно больше капсулы (запас под раскрытие и тень), поэтому `setMask()` оставляет «осязаемой» только
+  капсулу: при раскрытии маска сразу растёт, при сворачивании — уменьшается после анимации.
+- Анимации: `SpringAnimation` для размера (пружина), `RotationAnimator` для «пластинки»,
+  бегущая строка, `RectangularShadow` для тени и цветного свечения.
+
 ## Потоки выполнения
 
 Всё работает в **одном главном потоке** (event loop Qt). Сеть в Qt асинхронная — запросы не блокируют UI,
