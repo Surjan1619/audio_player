@@ -22,3 +22,14 @@ target_compile_definitions(test_models PRIVATE
 )
 
 add_test(NAME test_models COMMAND test_models)
+
+# Алгоритм «главного цвета обложки» (CoverColor::dominantColor) — на нарисованных картинках.
+qt_add_executable(test_cover_color
+    test_cover_color.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/CoverColor.cpp
+    ${CMAKE_SOURCE_DIR}/src/core/CoverColor.h
+    ${CMAKE_SOURCE_DIR}/src/core/CachingNetworkFactory.cpp
+)
+target_include_directories(test_cover_color PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR}/src/core)
+target_link_libraries(test_cover_color PRIVATE Qt6::Gui Qt6::Network Qt6::Qml Qt6::Test)
+add_test(NAME test_cover_color COMMAND test_cover_color)

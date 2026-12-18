@@ -127,7 +127,10 @@ Window {
             radius: island.radius
             blur: 26
             spread: 2
-            color: Theme.accent
+            // Свечение окрашивается в цвет обложки играющего трека.
+            color: glowCover.ready ? glowCover.color : Theme.accent
+            Behavior on color { ColorAnimation { duration: Theme.slow } }
+            CoverColor { id: glowCover; source: bar.player.coverUrl }
             opacity: Math.min(1, base * pulse + boost)
             scale: island.scale
         }

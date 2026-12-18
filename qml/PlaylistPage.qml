@@ -12,8 +12,12 @@ Item {
 
     // Колонка «Альбом»: прячем на узком окне и на странице самого альбома (там она одинаковая).
     readonly property bool wide: width > 760 && page.library.currentKind !== "album"
-    readonly property color mood: page.library.currentIsLiked ? Theme.accent
-                                                              : Theme.moodColor(page.library.currentTitle)
+    // Цвет «сияния» шапки — главный цвет обложки плейлиста/альбома (запасной — по названию).
+    property color mood: page.library.currentIsLiked ? Theme.accent
+                       : headerCover.ready ? headerCover.color
+                       : Theme.moodColor(page.library.currentTitle)
+    Behavior on mood { ColorAnimation { duration: Theme.slow } }
+    CoverColor { id: headerCover; source: page.library.currentImageUrl }
 
     // Цветное «сияние» сверху — уходит при прокрутке вместе с шапкой.
     Rectangle {

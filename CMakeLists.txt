@@ -49,6 +49,8 @@ qt_add_executable(audio_player
     src/library/SearchController.cpp
     src/core/CachingNetworkFactory.h
     src/core/CachingNetworkFactory.cpp
+    src/core/CoverColor.h
+    src/core/CoverColor.cpp
     src/core/SingleInstance.h
     src/core/SingleInstance.cpp
     src/core/UnixSignals.h
@@ -109,6 +111,7 @@ target_include_directories(audio_player PRIVATE
     src/player
     src/library
     src/platform
+    src/core
 )
 
 target_link_libraries(audio_player PRIVATE

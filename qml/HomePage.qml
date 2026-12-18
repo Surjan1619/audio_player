@@ -46,8 +46,11 @@ Item {
                 implicitHeight: 220
                 radius: Theme.radiusLarge
                 clip: true
-                // Цвет фона зависит от трека и плавно перетекает при смене.
-                readonly property color mood: Theme.moodColor(page.player.title || "—")
+                // Цвет фона — главный цвет обложки играющего трека; плавно перетекает при смене.
+                // Пока цвет считается (или обложки нет) — запасной цвет по названию.
+                property color mood: heroCover.ready ? heroCover.color : Theme.moodColor(page.player.title || "—")
+                Behavior on mood { ColorAnimation { duration: Theme.slow } }
+                CoverColor { id: heroCover; source: page.player.coverUrl }
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
                     GradientStop { position: 0; color: Qt.darker(hero.mood, 1.4) }
