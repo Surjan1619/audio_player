@@ -48,6 +48,14 @@ Window {
 
     Component.onCompleted: controller.attach(bar)
 
+    // Отладочный лог панели. По умолчанию молчит; включить:
+    //   QT_LOGGING_RULES="audioplayer.topbar.info=true" ./build/audio_player
+    LoggingCategory {
+        id: topBarLog
+        name: "audioplayer.topbar"
+        defaultLogLevel: LoggingCategory.Warning
+    }
+
     // --- Маска окна: «осязаема» только капсула (с запасом под тень) ---
     function maskFor(size) {
         const m = shadowMargin
@@ -62,6 +70,7 @@ Window {
     onVisibleChanged: if (visible) updateMask()
     onHasTrackChanged: if (!expanded) updateMask()
     onExpandedChanged: {
+        console.info(topBarLog, "раскрыта:", expanded)
         if (expanded)
             updateMask()          // раскрываемся — сразу даём место
         else
@@ -73,13 +82,20 @@ Window {
     Timer { id: expandTimer; interval: 50; onTriggered: bar.expanded = true }
     Timer { id: collapseTimer; interval: 300; onTriggered: bar.expanded = false }
 
-    // Наведение отслеживаем на всём окне, а не на капсуле. «Осязаемая» часть окна — это маска:
-    // она меняется только в начале раскрытия и после сворачивания, а не каждый кадр, как размер
-    // капсулы. Поэтому раскрытие и сворачивание не перебивают друг друга.
+    // Корневой элемент — родитель ВСЕГО содержимого (свечения, капсулы, кнопок).
+    // HoverHandler на нём считает «мышь внутри», даже когда она над дочерней кнопкой:
+    // кнопки сами принимают наведение (для подсветки), и обработчик на соседнем элементе
+    // под ними наведение терял — панель начинала сворачиваться над кнопками.
+    // «Осязаемая» часть окна — маска: она меняется только в начале раскрытия и после
+    // сворачивания, поэтому раскрытие и сворачивание не перебивают друг друга.
     Item {
+        id: content
         anchors.fill: parent
+
         HoverHandler {
+            id: hover
             onHoveredChanged: {
+                console.info(topBarLog, "наведение:", hovered)
                 if (hovered) {
                     collapseTimer.stop()
                     expandTimer.restart()
@@ -89,247 +105,247 @@ Window {
                 }
             }
         }
-    }
 
-    // ---------- Свечение вокруг капсулы ----------
-    // Мягкое цветное сияние: «дышит», пока играет музыка, и вспыхивает при смене трека.
-    RectangularShadow {
-        id: glow
-        // Яркость = основа (играет / не играет) × «дыхание» + вспышка при смене трека.
-        // Три отдельных свойства, чтобы анимации не мешали друг другу.
-        property real base: bar.player.isPlaying ? 0.35 : 0
-        property real pulse: 1
-        property real boost: 0
-        Behavior on base { NumberAnimation { duration: Theme.slow } }
-        SequentialAnimation on pulse {
-            running: bar.player.isPlaying
-            loops: Animation.Infinite
-            NumberAnimation { to: 1.45; duration: 1600; easing.type: Easing.InOutSine }
-            NumberAnimation { to: 0.6; duration: 1600; easing.type: Easing.InOutSine }
-        }
-
-        anchors.fill: island
-        radius: island.radius
-        blur: 26
-        spread: 2
-        color: Theme.accent
-        opacity: Math.min(1, base * pulse + boost)
-        scale: island.scale
-    }
-    // Обычная тёмная тень — капсула «парит» над рабочим столом.
-    RectangularShadow {
-        anchors.fill: island
-        radius: island.radius
-        blur: 20
-        offset.y: 6
-        color: "#a0000000"
-        scale: island.scale
-    }
-
-    // ---------- Сама капсула ----------
-    Rectangle {
-        id: island
-        anchors.horizontalCenter: parent.horizontalCenter
-        y: 4
-        width: bar.mix(bar.collapsedSize.width, bar.expandedSize.width, bar.openness)
-        height: bar.mix(bar.collapsedSize.height, bar.expandedSize.height, bar.openness)
-        radius: Math.min(height / 2, 30)
-        color: "#0a0a0f"
-        border.color: Qt.rgba(1, 1, 1, 0.08)
-        clip: true
-
-
-        // ================= Свёрнутый вид =================
-        Item {
-            id: compact
-            anchors.fill: parent
-            anchors.leftMargin: 7
-            anchors.rightMargin: 16
-            // Исчезает в первой трети раскрытия.
-            opacity: Math.max(0, 1 - bar.openness * 3)
-            visible: opacity > 0
-
-            // Обложка-«пластинка»: круглая и крутится, пока играет.
-            CoverImage {
-                id: disc
-                width: 28
-                height: 28
-                anchors.verticalCenter: parent.verticalCenter
-                radius: 14
-                source: bar.player.coverUrl
-                RotationAnimator on rotation {
-                    from: 0; to: 360
-                    duration: 9000
-                    loops: Animation.Infinite
-                    running: bar.player.isPlaying
-                }
+        // ---------- Свечение вокруг капсулы ----------
+        // Мягкое цветное сияние: «дышит», пока играет музыка, и вспыхивает при смене трека.
+        RectangularShadow {
+            id: glow
+            // Яркость = основа (играет / не играет) × «дыхание» + вспышка при смене трека.
+            // Три отдельных свойства, чтобы анимации не мешали друг другу.
+            property real base: bar.player.isPlaying ? 0.35 : 0
+            property real pulse: 1
+            property real boost: 0
+            Behavior on base { NumberAnimation { duration: Theme.slow } }
+            SequentialAnimation on pulse {
+                running: bar.player.isPlaying
+                loops: Animation.Infinite
+                NumberAnimation { to: 1.45; duration: 1600; easing.type: Easing.InOutSine }
+                NumberAnimation { to: 0.6; duration: 1600; easing.type: Easing.InOutSine }
             }
 
-            // Бегущая строка: если название не помещается, оно медленно проезжает туда-обратно.
+            anchors.fill: island
+            radius: island.radius
+            blur: 26
+            spread: 2
+            color: Theme.accent
+            opacity: Math.min(1, base * pulse + boost)
+            scale: island.scale
+        }
+        // Обычная тёмная тень — капсула «парит» над рабочим столом.
+        RectangularShadow {
+            anchors.fill: island
+            radius: island.radius
+            blur: 20
+            offset.y: 6
+            color: "#a0000000"
+            scale: island.scale
+        }
+
+        // ---------- Сама капсула ----------
+        Rectangle {
+            id: island
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 4
+            width: bar.mix(bar.collapsedSize.width, bar.expandedSize.width, bar.openness)
+            height: bar.mix(bar.collapsedSize.height, bar.expandedSize.height, bar.openness)
+            radius: Math.min(height / 2, 30)
+            color: "#0a0a0f"
+            border.color: Qt.rgba(1, 1, 1, 0.08)
+            clip: true
+
+
+            // ================= Свёрнутый вид =================
             Item {
-                id: marqueeBox
-                anchors.left: disc.right
-                anchors.leftMargin: 10
-                anchors.right: compactEq.left
-                anchors.rightMargin: 10
-                anchors.verticalCenter: parent.verticalCenter
-                height: marquee.implicitHeight
-                clip: true
+                id: compact
+                anchors.fill: parent
+                anchors.leftMargin: 7
+                anchors.rightMargin: 16
+                // Исчезает в первой трети раскрытия.
+                opacity: Math.max(0, 1 - bar.openness * 3)
+                visible: opacity > 0
 
-                Text {
-                    id: marquee
-                    text: bar.hasTrack ? bar.player.title + "  ·  " + bar.player.artists : "Audio Player"
-                    color: Theme.text
-                    font.pixelSize: 13
-                    font.bold: true
-                    readonly property real overflow: Math.max(0, implicitWidth - marqueeBox.width)
-
-                    SequentialAnimation on x {
-                        running: marquee.overflow > 0 && bar.openness === 0
+                // Обложка-«пластинка»: круглая и крутится, пока играет.
+                CoverImage {
+                    id: disc
+                    width: 28
+                    height: 28
+                    anchors.verticalCenter: parent.verticalCenter
+                    radius: 14
+                    source: bar.player.coverUrl
+                    RotationAnimator on rotation {
+                        from: 0; to: 360
+                        duration: 9000
                         loops: Animation.Infinite
-                        PauseAnimation { duration: 1800 }
-                        NumberAnimation { to: -marquee.overflow; duration: marquee.overflow * 28; easing.type: Easing.InOutQuad }
-                        PauseAnimation { duration: 1200 }
-                        NumberAnimation { to: 0; duration: marquee.overflow * 28; easing.type: Easing.InOutQuad }
-                        onStopped: marquee.x = 0
+                        running: bar.player.isPlaying
                     }
                 }
-            }
 
-            Equalizer {
-                id: compactEq
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                playing: bar.player.isPlaying
-                opacity: bar.player.isPlaying ? 1 : 0.35
-            }
-        }
+                // Бегущая строка: если название не помещается, оно медленно проезжает туда-обратно.
+                Item {
+                    id: marqueeBox
+                    anchors.left: disc.right
+                    anchors.leftMargin: 10
+                    anchors.right: compactEq.left
+                    anchors.rightMargin: 10
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: marquee.implicitHeight
+                    clip: true
 
-        // ================= Раскрытый вид =================
-        Item {
-            id: full
-            // Размер — сразу конечный (а не «по капсуле»), чтобы ничего не перестраивалось
-            // во время анимации. Появляется только в последней трети раскрытия, когда капсула
-            // уже почти полного размера, — поэтому обложка не бывает обрезанной.
-            x: 16
-            y: 16
-            width: bar.expandedSize.width - 32
-            height: bar.expandedSize.height - 32
-            opacity: Math.max(0, (bar.openness - 0.7) / 0.3)
-            visible: opacity > 0
-            transform: Translate { y: (1 - full.opacity) * -8 }   // чуть «подъезжает» сверху
+                    Text {
+                        id: marquee
+                        text: bar.hasTrack ? bar.player.title + "  ·  " + bar.player.artists : "Audio Player"
+                        color: Theme.text
+                        font.pixelSize: 13
+                        font.bold: true
+                        readonly property real overflow: Math.max(0, implicitWidth - marqueeBox.width)
 
-            // Обложка: клик — открыть главное окно.
-            CoverImage {
-                id: bigCover
-                width: 92
-                height: 92
-                anchors.top: parent.top
-                anchors.topMargin: 6
-                radius: 18
-                source: bar.player.coverUrl
-                scale: coverMouse.containsMouse ? 1.05 : 1
-                Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutBack } }
-                MouseArea {
-                    id: coverMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: bar.openMainWindow()
-                }
-            }
-
-            Column {
-                anchors.left: bigCover.right
-                anchors.leftMargin: 16
-                anchors.right: parent.right
-                anchors.top: parent.top
-                spacing: 3
-
-                Text {
-                    width: parent.width
-                    text: bar.hasTrack ? bar.player.title : "Ничего не играет"
-                    color: Theme.text
-                    font.pixelSize: 16
-                    font.bold: true
-                    elide: Text.ElideRight
-                }
-                Text {
-                    width: parent.width
-                    text: bar.hasTrack ? bar.player.artists : "Нажмите ▶ или откройте плейлист"
-                    color: Theme.textDim
-                    font.pixelSize: 12
-                    elide: Text.ElideRight
-                }
-
-                // Прогресс
-                Item { width: 1; height: 6 }
-                SeekBar {
-                    id: progress
-                    width: parent.width
-                    enabled: bar.hasTrack && bar.player.durationMs > 0
-                    from: 0
-                    to: Math.max(1, bar.player.durationMs)
-                    Connections {
-                        target: bar.player
-                        function onProgressChanged() {
-                            progress.glideTo(bar.player.progressMs)
+                        SequentialAnimation on x {
+                            running: marquee.overflow > 0 && bar.openness === 0
+                            loops: Animation.Infinite
+                            PauseAnimation { duration: 1800 }
+                            NumberAnimation { to: -marquee.overflow; duration: marquee.overflow * 28; easing.type: Easing.InOutQuad }
+                            PauseAnimation { duration: 1200 }
+                            NumberAnimation { to: 0; duration: marquee.overflow * 28; easing.type: Easing.InOutQuad }
+                            onStopped: marquee.x = 0
                         }
                     }
-                    onPressedChanged: if (!pressed) bar.player.seek(Math.round(value))
                 }
-                Item {
-                    width: parent.width
-                    height: 14
-                    Text {
-                        text: Theme.formatTime(progress.pressed ? progress.value : bar.player.progressMs)
-                        color: Theme.textFaint
-                        font.pixelSize: 10
-                        font.features: { "tnum": 1 }
-                    }
-                    Text {
-                        anchors.right: parent.right
-                        text: Theme.formatTime(bar.player.durationMs)
-                        color: Theme.textFaint
-                        font.pixelSize: 10
-                        font.features: { "tnum": 1 }
+
+                Equalizer {
+                    id: compactEq
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    playing: bar.player.isPlaying
+                    opacity: bar.player.isPlaying ? 1 : 0.35
+                }
+            }
+
+            // ================= Раскрытый вид =================
+            Item {
+                id: full
+                // Размер — сразу конечный (а не «по капсуле»), чтобы ничего не перестраивалось
+                // во время анимации. Появляется только в последней трети раскрытия, когда капсула
+                // уже почти полного размера, — поэтому обложка не бывает обрезанной.
+                x: 16
+                y: 16
+                width: bar.expandedSize.width - 32
+                height: bar.expandedSize.height - 32
+                opacity: Math.max(0, (bar.openness - 0.7) / 0.3)
+                visible: opacity > 0
+                transform: Translate { y: (1 - full.opacity) * -8 }   // чуть «подъезжает» сверху
+
+                // Обложка: клик — открыть главное окно.
+                CoverImage {
+                    id: bigCover
+                    width: 92
+                    height: 92
+                    anchors.top: parent.top
+                    anchors.topMargin: 6
+                    radius: 18
+                    source: bar.player.coverUrl
+                    scale: coverMouse.containsMouse ? 1.05 : 1
+                    Behavior on scale { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutBack } }
+                    MouseArea {
+                        id: coverMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: bar.openMainWindow()
                     }
                 }
 
-                // Кнопки
-                Row {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    spacing: 18
-                    IconButton { iconName: "previous"; size: 34; anchors.verticalCenter: parent.verticalCenter; onClicked: bar.player.previous() }
-                    IconButton {
-                        iconName: bar.player.isPlaying ? "pause" : "play"
-                        accent: true
-                        size: 38
-                        iconSize: 22
-                        onClicked: bar.player.togglePlay()
+                Column {
+                    anchors.left: bigCover.right
+                    anchors.leftMargin: 16
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    spacing: 3
+
+                    Text {
+                        width: parent.width
+                        text: bar.hasTrack ? bar.player.title : "Ничего не играет"
+                        color: Theme.text
+                        font.pixelSize: 16
+                        font.bold: true
+                        elide: Text.ElideRight
                     }
-                    IconButton { iconName: "next"; size: 34; anchors.verticalCenter: parent.verticalCenter; onClicked: bar.player.next() }
+                    Text {
+                        width: parent.width
+                        text: bar.hasTrack ? bar.player.artists : "Нажмите ▶ или откройте плейлист"
+                        color: Theme.textDim
+                        font.pixelSize: 12
+                        elide: Text.ElideRight
+                    }
+
+                    // Прогресс
+                    Item { width: 1; height: 6 }
+                    SeekBar {
+                        id: progress
+                        width: parent.width
+                        enabled: bar.hasTrack && bar.player.durationMs > 0
+                        from: 0
+                        to: Math.max(1, bar.player.durationMs)
+                        Connections {
+                            target: bar.player
+                            function onProgressChanged() {
+                                progress.glideTo(bar.player.progressMs)
+                            }
+                        }
+                        onPressedChanged: if (!pressed) bar.player.seek(Math.round(value))
+                    }
+                    Item {
+                        width: parent.width
+                        height: 14
+                        Text {
+                            text: Theme.formatTime(progress.pressed ? progress.value : bar.player.progressMs)
+                            color: Theme.textFaint
+                            font.pixelSize: 10
+                            font.features: { "tnum": 1 }
+                        }
+                        Text {
+                            anchors.right: parent.right
+                            text: Theme.formatTime(bar.player.durationMs)
+                            color: Theme.textFaint
+                            font.pixelSize: 10
+                            font.features: { "tnum": 1 }
+                        }
+                    }
+
+                    // Кнопки
+                    Row {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: 18
+                        IconButton { iconName: "previous"; size: 34; anchors.verticalCenter: parent.verticalCenter; onClicked: bar.player.previous() }
+                        IconButton {
+                            iconName: bar.player.isPlaying ? "pause" : "play"
+                            accent: true
+                            size: 38
+                            iconSize: 22
+                            onClicked: bar.player.togglePlay()
+                        }
+                        IconButton { iconName: "next"; size: 34; anchors.verticalCenter: parent.verticalCenter; onClicked: bar.player.next() }
+                    }
                 }
             }
         }
-    }
 
-    // ---------- Смена трека: «вздрагивание» и вспышка свечения ----------
-    Connections {
-        target: bar.player
-        function onTrackChanged() {
-            bump.restart()
-            flash.restart()
+        // ---------- Смена трека: «вздрагивание» и вспышка свечения ----------
+        Connections {
+            target: bar.player
+            function onTrackChanged() {
+                bump.restart()
+                flash.restart()
+            }
         }
-    }
-    SequentialAnimation {
-        id: bump
-        NumberAnimation { target: island; property: "scale"; to: 1.07; duration: 140; easing.type: Easing.OutQuad }
-        NumberAnimation { target: island; property: "scale"; to: 1.0; duration: 420; easing.type: Easing.OutBack }
-    }
-    SequentialAnimation {
-        id: flash
-        NumberAnimation { target: glow; property: "boost"; to: 0.7; duration: 180 }
-        NumberAnimation { target: glow; property: "boost"; to: 0; duration: 900; easing.type: Easing.OutCubic }
+        SequentialAnimation {
+            id: bump
+            NumberAnimation { target: island; property: "scale"; to: 1.07; duration: 140; easing.type: Easing.OutQuad }
+            NumberAnimation { target: island; property: "scale"; to: 1.0; duration: 420; easing.type: Easing.OutBack }
+        }
+        SequentialAnimation {
+            id: flash
+            NumberAnimation { target: glow; property: "boost"; to: 0.7; duration: 180 }
+            NumberAnimation { target: glow; property: "boost"; to: 0; duration: 900; easing.type: Easing.OutCubic }
+        }
     }
 }
