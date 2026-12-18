@@ -16,7 +16,7 @@ ApplicationWindow {
     minimumWidth: 900
     minimumHeight: 600
     visible: true
-    title: "Audio Player"
+    title: "Surplay"
     color: Theme.bg
     font.pixelSize: Theme.fontBody
 

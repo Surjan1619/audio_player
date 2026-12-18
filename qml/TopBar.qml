@@ -39,7 +39,7 @@ Window {
     transientParent: null   // a standalone window: it does not hide together with the main one
     width: 600
     height: 420
-    title: "Audio Player - top bar"
+    title: "Surplay - top bar"
 
     // ---------------- State ----------------
     readonly property bool hasTrack: player.hasPlayback && player.title.length > 0
@@ -80,10 +80,10 @@ Window {
     }
 
     // Debug log of the bar. Silent by default; to enable:
-    //   QT_LOGGING_RULES="audioplayer.topbar.info=true" ./build/audio_player
+    //   QT_LOGGING_RULES="surplay.topbar.info=true" ./build/surplay
     LoggingCategory {
         id: topBarLog
-        name: "audioplayer.topbar"
+        name: "surplay.topbar"
         defaultLogLevel: LoggingCategory.Warning
     }
 
@@ -339,7 +339,7 @@ Window {
 
                     Text {
                         id: marquee
-                        text: bar.hasTrack ? bar.player.title + "  ·  " + bar.player.artists : "Audio Player"
+                        text: bar.hasTrack ? bar.player.title + "  ·  " + bar.player.artists : "Surplay"
                         color: Theme.text
                         font.pixelSize: 13
                         font.bold: true

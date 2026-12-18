@@ -7,7 +7,7 @@
 class QQuickWindow;
 
 // Stutter detector, for debugging smoothness. Enabled with the --debug-frames flag or
-// AUDIO_PLAYER_DEBUG_FRAMES=1 and prints only real hitches to the terminal:
+// SURPLAY_DEBUG_FRAMES=1 and prints only real hitches to the terminal:
 //
 //   • "slow frame": more than 50 ms passed from the start of frame preparation
 //     (beforeSynchronizing) to its presentation (frameSwapped). Measured on the render thread, so

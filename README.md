@@ -1,4 +1,4 @@
-# Audio Player
+# Surplay
 
 A personal desktop Spotify client in **C++20 + Qt 6 (QML)** for Linux: its own main window with animations,
 a compact bar at the top of the screen and a tray icon. Audio goes through Spotify Connect
@@ -29,8 +29,22 @@ cmake --build build
 ```
 
 ```bash
-./build/audio_player
+./build/surplay
 ```
+
+Install it as a normal program, so it starts by typing its name in any terminal:
+
+```bash
+cmake --install build
+```
+
+```bash
+surplay
+```
+
+`cmake --install` copies the binary to `~/.local/bin/surplay` (already in `PATH` on Ubuntu, no sudo).
+After changing the code, run `cmake --build build && cmake --install build` again to update it.
+`surplay --help` lists the options.
 
 A dark window and a tray icon (top right) appear. The close button hides the window to the tray;
 "Quit" in the icon menu exits the program.
@@ -49,5 +63,5 @@ Needed later (install as you go through the stages):
 
 The repository does not and must not contain a client secret or tokens:
 - PKCE does not need a client secret at all;
-- `client_id` lives in `~/.config/audio_player/audio_player.conf` or the `SPOTIFY_CLIENT_ID` variable;
+- `client_id` lives in `~/.config/surplay/surplay.conf` or the `SPOTIFY_CLIENT_ID` variable;
 - tokens live in the system keyring (QtKeychain).

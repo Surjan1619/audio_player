@@ -45,7 +45,7 @@ bool TopBarController::shouldUseXWayland()
         return false;   // KDE/Sway etc.: layer-shell will be used there later (see TODO, stage 7)
     // The bar is disabled: XWayland is not needed, run on native Wayland.
     // QApplication does not exist yet, so the settings file name is given explicitly.
-    return QSettings(QStringLiteral("audio_player"), QStringLiteral("audio_player"))
+    return QSettings(QStringLiteral("surplay"), QStringLiteral("surplay"))
         .value(kEnabledKey, true)
         .toBool();
 }

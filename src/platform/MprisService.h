@@ -13,7 +13,7 @@ class QDBusServiceWatcher;
 // Thanks to it GNOME shows the player in the clock menu (cover, title, ⏮ ⏯ ⏭),
 // and keyboard and headset media keys control the music.
 //
-// Layout: the name org.mpris.MediaPlayer2.audio_player and the object /org/mpris/MediaPlayer2
+// Layout: the name org.mpris.MediaPlayer2.surplay and the object /org/mpris/MediaPlayer2
 // are registered on the session bus, with two interfaces implemented by the "adaptors" below. An adaptor in Qt
 // is a shim object: its Q_PROPERTY and public slots become D-Bus properties and methods.
 //
@@ -73,7 +73,7 @@ public:
     bool canQuit() const { return true; }
     bool canRaise() const { return true; }
     bool hasTrackList() const { return false; }
-    QString identity() const { return QStringLiteral("Audio Player"); }
+    QString identity() const { return QStringLiteral("Surplay"); }
     QStringList supportedUriSchemes() const { return {}; }
     QStringList supportedMimeTypes() const { return {}; }
 

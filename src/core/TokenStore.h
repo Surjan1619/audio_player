@@ -37,5 +37,6 @@ signals:
     void failed(const QString &error);
 
 private:
+    void migrateLegacyToken();   // keyring only: picks up the token of the old audio_player build
     QString m_memoryToken;   // fallback without QtKeychain
 };

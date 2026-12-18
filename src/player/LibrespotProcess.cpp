@@ -67,12 +67,12 @@ QString LibrespotProcess::findExecutable()
 QString LibrespotProcess::deviceName() const
 {
     // The name under which librespot appears in the Spotify device list.
-    return QStringLiteral("Audio Player (%1)").arg(QSysInfo::machineHostName());
+    return QStringLiteral("Surplay (%1)").arg(QSysInfo::machineHostName());
 }
 
 QString LibrespotProcess::cacheDir() const
 {
-    // ~/.cache/audio_player/audio_player/librespot: librespot keeps its credentials and volume here.
+    // ~/.cache/surplay/surplay/librespot: librespot keeps its credentials and volume here.
     return QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
            + QStringLiteral("/librespot");
 }
@@ -152,9 +152,9 @@ void LibrespotProcess::onOutput()
         if (line.isEmpty())
             continue;
 
-        // The verbose librespot log only with AUDIO_PLAYER_DEBUG=1,
+        // The verbose librespot log only with SURPLAY_DEBUG=1,
         // errors and warnings always.
-        if (qEnvironmentVariableIsSet("AUDIO_PLAYER_DEBUG")
+        if (qEnvironmentVariableIsSet("SURPLAY_DEBUG")
             || line.contains(QLatin1String(" ERROR ")) || line.contains(QLatin1String(" WARN "))) {
             qInfo().noquote() << "librespot:" << line;
         }
@@ -211,7 +211,7 @@ void LibrespotProcess::onFinished(int exitCode, QProcess::ExitStatus status)
 
     if (m_failures >= kMaxFailures) {
         setState(State::Failed, QStringLiteral("librespot does not start. Run the program with "
-                                               "AUDIO_PLAYER_DEBUG=1 to see its log."));
+                                               "SURPLAY_DEBUG=1 to see its log."));
         return;
     }
 

@@ -56,7 +56,7 @@ SpotifyAuth::SpotifyAuth(Settings &settings, TokenStore &tokenStore, QObject *pa
     m_replyHandler->setCallbackHost(QStringLiteral("127.0.0.1"));
     m_replyHandler->setCallbackPath(QStringLiteral("/callback"));
     m_replyHandler->setCallbackText(
-        QStringLiteral("<h2>Done! Go back to Audio Player; you can close this window.</h2>"));
+        QStringLiteral("<h2>Done! Go back to Surplay; you can close this window.</h2>"));
     m_flow->setReplyHandler(m_replyHandler);
 
     // --- Reacting to OAuth events ---
@@ -122,7 +122,7 @@ void SpotifyAuth::restoreSession()
 void SpotifyAuth::login()
 {
     if (!m_settings.hasClientId()) {
-        setError(QStringLiteral("Client ID is not set: ./build/audio_player --client-id <id>"));
+        setError(QStringLiteral("Client ID is not set: ./build/surplay --client-id <id>"));
         return;
     }
     if (!m_replyHandler->isListening()

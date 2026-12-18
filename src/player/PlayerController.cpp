@@ -92,7 +92,7 @@ void PlayerController::refresh()
         if (error.isError())
             return;   // the request above will show the error
         m_devices = devices;
-        if (qEnvironmentVariableIsSet("AUDIO_PLAYER_DEBUG")) {
+        if (qEnvironmentVariableIsSet("SURPLAY_DEBUG")) {
             QStringList names;
             for (const spotify::Device &d : devices)
                 names << d.name + (d.isActive ? QStringLiteral(" (active)") : QString());

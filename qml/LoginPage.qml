@@ -70,7 +70,7 @@ Item {
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "Audio Player"
+            text: "Surplay"
             color: Theme.text
             font.pixelSize: 40
             font.bold: true
@@ -112,7 +112,7 @@ Item {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             visible: !page.clientIdSet || page.auth.errorString.length > 0
-            text: !page.clientIdSet ? "Client ID is not set: ./build/audio_player --client-id <id>"
+            text: !page.clientIdSet ? "Client ID is not set: ./build/surplay --client-id <id>"
                                     : page.auth.errorString
             color: Theme.error
             font.pixelSize: Theme.fontSmall

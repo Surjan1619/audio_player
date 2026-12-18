@@ -10,7 +10,7 @@
 #include <QRegularExpression>
 
 namespace {
-const QString kServiceName = QStringLiteral("org.mpris.MediaPlayer2.audio_player");
+const QString kServiceName = QStringLiteral("org.mpris.MediaPlayer2.surplay");
 const QString kOfficialSpotify = QStringLiteral("org.mpris.MediaPlayer2.spotify");
 const QString kObjectPath = QStringLiteral("/org/mpris/MediaPlayer2");
 const QString kPlayerInterface = QStringLiteral("org.mpris.MediaPlayer2.Player");

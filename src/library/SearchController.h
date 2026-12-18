@@ -19,7 +19,7 @@ class LibraryController;
 // but 350 ms after typing stops ("debounce"): so "Metallica" is one
 // request, not nine. Answers to stale queries are discarded (a generation counter).
 //
-// Recent queries are stored in the settings (~/.config/audio_player/audio_player.conf).
+// Recent queries are stored in the settings (~/.config/surplay/surplay.conf).
 class SearchController : public QObject
 {
     Q_OBJECT

@@ -3,7 +3,7 @@
 #include <QSettings>
 #include <QString>
 
-// Application settings. Stored in ~/.config/audio_player/audio_player.conf (a plain INI file).
+// Application settings. Stored in ~/.config/surplay/surplay.conf (a plain INI file).
 // Only NON-secret values go here: client_id, port, theme and so on.
 // Tokens must never go here: any program running as your user can read this file.
 // Tokens are kept by TokenStore (the system keyring).

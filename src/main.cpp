@@ -11,6 +11,7 @@
 
 #include "core/CachingNetworkFactory.h"
 #include "core/FrameMonitor.h"
+#include "core/LegacyMigration.h"
 #include "core/Settings.h"
 #include "core/SingleInstance.h"
 #include "core/UnixSignals.h"
@@ -27,7 +28,7 @@
 #include "tray/TrayIcon.h"
 
 // Keyring check: write a test value, read it back, compare, delete.
-// Run: ./build/audio_player --test-keychain
+// Run: ./build/surplay --test-keychain
 // Warning: overwrites the saved refresh token (you will have to log in again after the test).
 static int runKeychainTest(QApplication &app)
 {
@@ -60,6 +61,10 @@ static int runKeychainTest(QApplication &app)
 
 int main(int argc, char *argv[])
 {
+    // The program used to be called audio_player: move its settings and cache to the new
+    // folders before anything reads QSettings (see LegacyMigration.h).
+    migrateLegacyFiles();
+
     // The "Basic" Qt Quick Controls style: it can be fully restyled (custom sliders, buttons).
     // The system style (Fusion etc.) ignores some settings. A variable you set yourself is left alone.
     if (!qEnvironmentVariableIsSet("QT_QUICK_CONTROLS_STYLE"))
@@ -68,15 +73,15 @@ int main(int argc, char *argv[])
     // GNOME on Wayland does not let programs place windows where they want, but the "island" bar
     // has to sit at the top centre. So on GNOME we run through XWayland (the xcb platform).
     // Qt picks the platform when QApplication is created, so this is decided before that.
-    // To undo: QT_QPA_PLATFORM=wayland ./build/audio_player (the bar then goes wherever GNOME puts it).
+    // To undo: QT_QPA_PLATFORM=wayland ./build/surplay (the bar then goes wherever GNOME puts it).
     if (TopBarController::shouldUseXWayland())
         qputenv("QT_QPA_PLATFORM", "xcb");
 
     // QApplication (not QGuiApplication), because QSystemTrayIcon and QMenu come from the Widgets module.
     QApplication app(argc, argv);
-    app.setApplicationName("audio_player");      // → ~/.config/audio_player/ for QSettings
-    app.setApplicationDisplayName("Audio Player");
-    app.setOrganizationName("audio_player");
+    app.setApplicationName("surplay");           // → ~/.config/surplay/ for QSettings
+    app.setApplicationDisplayName("Surplay");
+    app.setOrganizationName("surplay");
     app.setApplicationVersion("0.1.0");
 
     // XWayland holds back the frames of a window that is not visible (covered by other windows, minimized):
@@ -86,16 +91,16 @@ int main(int argc, char *argv[])
     // Without vsync (swapInterval 0) a frame does not wait: Qt paces the animations itself at the screen
     // refresh rate (measured: the same ~100 fps, ~4 % of one core). There is no tearing: GNOME
     // composites XWayland windows into its frame anyway. On plain X11 without a compositor this is not OK,
-    // so only XWayland inside a Wayland session. Restore vsync: AUDIO_PLAYER_VSYNC=1.
+    // so only XWayland inside a Wayland session. Restore vsync: SURPLAY_VSYNC=1.
     if (QGuiApplication::platformName() == QLatin1String("xcb")
         && qgetenv("XDG_SESSION_TYPE") == "wayland"
-        && !qEnvironmentVariableIntValue("AUDIO_PLAYER_VSYNC")) {
+        && !qEnvironmentVariableIntValue("SURPLAY_VSYNC")) {
         QSurfaceFormat format = QSurfaceFormat::defaultFormat();
         format.setSwapInterval(0);
         QSurfaceFormat::setDefaultFormat(format);
     }
 
-    // Command-line arguments: ./build/audio_player --help
+    // Command-line arguments: ./build/surplay --help
     QCommandLineParser parser;
     parser.setApplicationDescription("Personal Spotify client");
     parser.addHelpOption();
@@ -124,7 +129,7 @@ int main(int argc, char *argv[])
     const QCommandLineOption barCycleOption("debug-bar-cycle", "Debug: keep toggling the top bar.");
     parser.addOption(barCycleOption);
     const QCommandLineOption debugFramesOption(
-        "debug-frames", "Debug: print animation stutters to the terminal (same as AUDIO_PLAYER_DEBUG_FRAMES=1).");
+        "debug-frames", "Debug: print animation stutters to the terminal (same as SURPLAY_DEBUG_FRAMES=1).");
     parser.addOption(debugFramesOption);
     parser.process(app);   // for --help / --version it prints the text and exits the program itself
 
@@ -163,7 +168,7 @@ int main(int argc, char *argv[])
     } else {
         qInfo().noquote() << QStringLiteral(
             "Client ID is not set. Create an app at https://developer.spotify.com/dashboard "
-            "(Redirect URI: %1) and run:\n  ./build/audio_player --client-id <your id>")
+            "(Redirect URI: %1) and run:\n  ./build/surplay --client-id <your id>")
             .arg(settings.redirectUri());
     }
 
@@ -228,7 +233,7 @@ int main(int argc, char *argv[])
     // The QML engine: reads Main.qml and creates the window from it.
     QQmlApplicationEngine engine;
 
-    // Covers (Image { source: "https://…" }) go through the disk cache ~/.cache/audio_player/audio_player/covers.
+    // Covers (Image { source: "https://…" }) go through the disk cache ~/.cache/surplay/surplay/covers.
     // The engine does not take ownership of the factory, so it must outlive the engine: it is declared before it.
     engine.setNetworkAccessManagerFactory(&coverCache);
 
@@ -253,7 +258,7 @@ int main(int argc, char *argv[])
         { "spotifyClient", QVariant::fromValue(&spotifyClient) },
     });
 
-    engine.loadFromModule("AudioPlayer", "Main");
+    engine.loadFromModule("Surplay", "Main");
     if (engine.rootObjects().isEmpty())
         return EXIT_FAILURE;
 
@@ -304,8 +309,8 @@ int main(int argc, char *argv[])
     // If we logged in before, quietly restore the session from the refresh token in the keyring.
     auth.restoreSession();
 
-    // Stutter detector: --debug-frames or AUDIO_PLAYER_DEBUG_FRAMES=1.
-    if (parser.isSet(debugFramesOption) || qEnvironmentVariableIsSet("AUDIO_PLAYER_DEBUG_FRAMES")) {
+    // Stutter detector: --debug-frames or SURPLAY_DEBUG_FRAMES=1.
+    if (parser.isSet(debugFramesOption) || qEnvironmentVariableIsSet("SURPLAY_DEBUG_FRAMES")) {
         auto *monitor = new FrameMonitor(window, &app);
         monitor->watch(window, QStringLiteral("main window"));
         for (QWindow *w : QGuiApplication::topLevelWindows())

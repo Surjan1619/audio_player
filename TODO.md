@@ -21,21 +21,21 @@ Legend: `[ ]` not done, `[x]` done, 📖 what to read/understand before the step
 - [x] `qml/Main.qml`: an empty dark window
 - [x] `src/tray/TrayIcon`: tray icon with a "Show / Quit" menu
 - [x] Closing the window hides it to the tray instead of quitting the program
-- [x] Build it locally: `cmake -B build -G Ninja && cmake --build build && ./build/audio_player`
+- [x] Build it locally: `cmake -B build -G Ninja && cmake --build build && ./build/surplay`
 - [ ] Check the tray: the icon at the top right, the "Show / hide window" and "Quit" menu items
 - [ ] 📖 Understand every line of `main.cpp` and `CMakeLists.txt` (they have detailed comments)
 - [ ] Exercise: add an "About" item to the tray menu that shows a `QMessageBox`
 
 ## Stage 2. Settings and secrets
 
-- [x] `Settings` class (a wrapper over `QSettings`): file `~/.config/audio_player/audio_player.conf`
+- [x] `Settings` class (a wrapper over `QSettings`): file `~/.config/surplay/surplay.conf`
 - [x] Store the Spotify `client_id` there (it is not secret, but it still stays out of the repository)
 - [x] It can be overridden with the `SPOTIFY_CLIENT_ID` environment variable
 - [x] Command-line arguments (`QCommandLineParser`): `--help`, `--client-id <id>`, `--test-keychain`
 - [x] `TokenStore` class: keyring via QtKeychain; without it the token lives in memory only (never written to disk)
 - [x] Install `qtkeychain-qt6-dev`, rebuild: "QtKeychain found"
-- [x] Check: `./build/audio_player --test-keychain` → "Persistent storage: yes", "matches ✔"
-- [x] Register the app on developer.spotify.com and save the id: `./build/audio_player --client-id <id>`
+- [x] Check: `./build/surplay --test-keychain` → "Persistent storage: yes", "matches ✔"
+- [x] Register the app on developer.spotify.com and save the id: `./build/surplay --client-id <id>`
 - [ ] 📖 Why tokens must not be stored in a plain file, let alone in git (comment in `TokenStore.h`)
 - [ ] 📖 Asynchrony: why `TokenStore::load()` returns nothing and emits the `loaded` signal instead
 
@@ -84,7 +84,7 @@ Legend: `[ ]` not done, `[x]` done, 📖 what to read/understand before the step
 - [x] **Audio, option B:** own Connect device through `librespot`: the program plays by itself, without a phone
   - [x] Rust from apt (`cargo rustc libasound2-dev libpulse-dev`), `cargo install librespot --locked --features pulseaudio-backend` → `~/.cargo/bin/librespot` (0.8.0)
   - [x] `LibrespotProcess` class (`QProcess`): started after login, stopped on logout, restarted after 1/2/4/8 s pauses
-  - [x] librespot has its own login, through the browser (`--enable-oauth`), once; after that `credentials.json` in `~/.cache/audio_player/audio_player/librespot`
+  - [x] librespot has its own login, through the browser (`--enable-oauth`), once; after that `credentials.json` in `~/.cache/surplay/surplay/librespot`
         (logging in with our token does not work: Spotify rejects such credentials for Connect with `INVALID_CREDENTIALS`)
   - [x] Restart-loop protection: the crash counter resets only after 30 s of stable running, pauses of 2/4/8/16 s, stop after 5 crashes
   - [x] `PlayerController::setPreferredDeviceName`: auto-transfer to our own device if nothing plays anywhere; ▶ picks it first
@@ -92,7 +92,7 @@ Legend: `[ ]` not done, `[x]` done, 📖 what to read/understand before the step
   - [x] Verified: the librespot browser login works, but **Spotify refuses decryption keys to your account**
         (`error audio key 0 1`, known librespot issue #1649: the Spotify server, not our code; no fix yet)
   - [x] Protection: 3 key refusals in a row → librespot is stopped and disabled in the settings (`librespot/enabled=false`),
-        the program works as a remote; re-enable: `./build/audio_player --enable-librespot`
+        the program works as a remote; re-enable: `./build/surplay --enable-librespot`
   - [x] Fallback: `SpotifyClientProcess`: if librespot does not work, the program starts
         the official Spotify (`/usr/bin/spotify`) in the background and moves playback to it;
         if you already opened Spotify, it uses that one and does not close it; one started by us is closed on exit
@@ -100,7 +100,7 @@ Legend: `[ ]` not done, `[x]` done, 📖 what to read/understand before the step
   - [ ] From time to time check: update librespot (`cargo install librespot --locked --features pulseaudio-backend`)
         and run with `--enable-librespot`, in case Spotify/librespot fixed it
   - [ ] 📖 `QProcess`: how a program starts another program and reads its output line by line (`onOutput`)
-  - [ ] Debugging: `AUDIO_PLAYER_DEBUG=1 ./build/audio_player` gives the full librespot log
+  - [ ] Debugging: `SURPLAY_DEBUG=1 ./build/surplay` gives the full librespot log
 - [ ] 📖 Limitations: Premium, DRM, ToS: the "Audio" section in ARCHITECTURE.md
 
 ## Stage 6. Main window (QML) ✅
@@ -125,7 +125,7 @@ Legend: `[ ]` not done, `[x]` done, 📖 what to read/understand before the step
 
 - [x] Tray: track title in the tooltip, ⏮ / ⏯ / ⏭ items in the menu (hidden when nothing is playing)
 - [ ] Clicking the icon shows/hides the main window
-- [x] **MPRIS** (`MprisService`, D-Bus `org.mpris.MediaPlayer2.audio_player`): the player in the GNOME clock menu,
+- [x] **MPRIS** (`MprisService`, D-Bus `org.mpris.MediaPlayer2.surplay`): the player in the GNOME clock menu,
       media keys, shuffle/repeat. If the official Spotify's MPRIS is running, ours steps aside
       (otherwise the menu would show two identical players)
 - [x] A single program instance (`SingleInstance`, `QLocalServer`): launching again raises the window
@@ -149,7 +149,7 @@ Legend: `[ ]` not done, `[x]` done, 📖 what to read/understand before the step
   - [x] GNOME: the program switches to XWayland by itself (`QT_QPA_PLATFORM=xcb`); the bar is
         a window with `BypassWindowManagerHint` below the GNOME system bar (verified: +680+38, override-redirect)
   - [ ] (later, optional) a small GNOME Shell extension that talks to the player over D-Bus
-- [ ] A hotkey to show/hide the bar (GNOME "Custom Shortcuts" → `audio_player --toggle-bar`; single-instance already exists, the command just has to be passed on)
+- [ ] A hotkey to show/hide the bar (GNOME "Custom Shortcuts" → `surplay --toggle-bar`; single-instance already exists, the command just has to be passed on)
 
 ## Stage 8. Animations and themes
 
@@ -182,8 +182,8 @@ Legend: `[ ]` not done, `[x]` done, 📖 what to read/understand before the step
 ## Stage 10. Packaging and polish
 
 - [ ] An icon in several sizes + a `.desktop` file
-- [ ] `cmake --install` (`GNUInstallDirs`)
-- [ ] Autostart (`~/.config/autostart/audio_player.desktop`) as an option in the settings
+- [x] `cmake --install` (`GNUInstallDirs`): `~/.local/bin/surplay`, starts with `surplay` in a terminal
+- [ ] Autostart (`~/.config/autostart/surplay.desktop`) as an option in the settings
 - [ ] Logs to a file (`qInstallMessageHandler`)
 - [ ] Package: AppImage (`linuxdeploy` + the qt plugin) or Flatpak
 - [ ] CI on GitHub Actions: build + tests

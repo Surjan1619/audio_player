@@ -12,14 +12,14 @@
 // The Spotify Web API does not stream audio; it only controls devices. So that the program can
 // play music without a phone or the official client, we run librespot next to it, an
 // open-source Spotify Connect client (Rust). It shows up in the device list as
-// "Audio Player (…)", and PlayerController moves playback to it.
+// "Surplay (…)", and PlayerController moves playback to it.
 //
 // librespot is a separate PROCESS (not a thread): we start it with QProcess, read its output,
 // restart it when it crashes and stop it when the program exits.
 //
 // librespot logs in with ITS OWN credentials, not our token:
 //   • first run: librespot opens the browser itself (the --enable-oauth flag), you click
-//     "Accept" once; it saves its credentials to ~/.cache/audio_player/audio_player/librespot/credentials.json;
+//     "Accept" once; it saves its credentials to ~/.cache/surplay/surplay/librespot/credentials.json;
 //   • after that it logs in with that file, no browser needed.
 // Why not our token: Spotify accepts credentials from a third-party app token only for
 // some services, and rejects the Spotify Connect connection with INVALID_CREDENTIALS.
@@ -31,7 +31,7 @@
 // more often new ones ("error audio key 0 1"). Then no track loads and librespot keeps
 // skipping to the next one forever. We detect this: stop librespot, remember in the
 // settings that it is disabled, and the program works as a remote for other devices.
-// Re-enable: ./build/audio_player --enable-librespot
+// Re-enable: ./build/surplay --enable-librespot
 class LibrespotProcess : public QObject
 {
     Q_OBJECT

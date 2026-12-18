@@ -84,7 +84,7 @@ Rectangle {
             }
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Audio Player"
+                text: "Surplay"
                 color: Theme.text
                 font.pixelSize: 18
                 font.bold: true

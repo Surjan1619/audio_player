@@ -40,6 +40,7 @@ audio_player/
 │   ├── core/FrameMonitor        stutter detector (--debug-frames)             (stage 8)
 │   ├── core/SingleInstance      a single program instance (QLocalServer)      (stage 7)
 │   ├── core/UnixSignals         Ctrl+C / SIGTERM → graceful exit              (stage 7)
+│   ├── core/LegacyMigration     moves settings/cache of the old "audio_player" name to "surplay" (stage 10)
 │   ├── platform/TopBarController  top bar placement, window mask              (stage 7)
 │   └── platform/MprisService    MPRIS: GNOME menu and media keys (D-Bus)      (stage 7)
 └── qml/
@@ -76,9 +77,9 @@ audio_player/
 - **Play from a track**: `PUT /me/player/play` with the playlist's `context_uri` and the track's `offset.uri`:
   Spotify then continues through the playlist by itself. "Liked Songs" has no context_uri, so a list of `uris` is passed.
 - **Cover cache**: `QQmlNetworkAccessManagerFactory` + `QNetworkDiskCache`
-  (`~/.cache/audio_player/audio_player/covers`, up to 200 MB).
+  (`~/.cache/surplay/surplay/covers`, up to 200 MB).
 - **The "Basic" Controls style** is set in main.cpp: it can be fully restyled.
-- **Window screenshot for checking the design**: `./build/audio_player --screenshot shot.png --screenshot-page playlist`
+- **Window screenshot for checking the design**: `./build/surplay --screenshot shot.png --screenshot-page playlist`
   (also `search:<query>` and `search-album:<query>`: search and the first album found).
 - **Colour from the cover**: `CoverColor` (C++, `QML_ELEMENT`): the cover goes through the same disk cache,
   is scaled down to 48×48, a pixel's weight = saturation × brightness², the hue with the largest weight wins;
@@ -87,11 +88,11 @@ audio_player/
 ## Desktop integration (stage 7)
 
 - **Single instance**: `SingleInstance`: the first copy listens on the local socket
-  `audio_player-<uid>-<display>`, the second one connects, sends `show` and exits. Test copies
+  `surplay-<uid>-<display>`, the second one connects, sends `show` and exits. Test copies
   (`--screenshot`, `--new-instance`, another `DISPLAY`) run alongside.
 - **Ctrl+C**: `UnixSignals`: the signal handler writes a byte into a `socketpair`, a `QSocketNotifier`
   turns it into a Qt signal → `QCoreApplication::quit()` → the destructors close our Spotify.
-- **MPRIS**: `MprisService` registers `org.mpris.MediaPlayer2.audio_player` (`QDBusAbstractAdaptor`
+- **MPRIS**: `MprisService` registers `org.mpris.MediaPlayer2.surplay` (`QDBusAbstractAdaptor`
   adaptors: properties and methods become a D-Bus interface). If `org.mpris.MediaPlayer2.spotify`
   (the official client) is on the bus, ours unregisters (`QDBusServiceWatcher`).
 - **Tray**: what is playing in the tooltip and the menu, ⏮ ⏯ ⏭.
@@ -101,7 +102,7 @@ audio_player/
 ### How to test without the user's mouse
 
 A virtual screen with its own mouse: `Xvfb :99 -screen 0 1920x1080x24 &`, then
-`DISPLAY=:99 QT_QPA_PLATFORM=xcb ./build/audio_player` and `DISPLAY=:99 xdotool …`.
+`DISPLAY=:99 QT_QPA_PLATFORM=xcb ./build/surplay` and `DISPLAY=:99 xdotool …`.
 MPRIS without the official Spotify: on a separate bus, `dbus-run-session -- …`.
 
 ## Who talks to whom
@@ -149,7 +150,7 @@ So another "screen" (such as MPRIS) can be added without touching the player.
 
 - **No client secret is needed**: that is the point of PKCE for desktop programs. A secret could be
   extracted from the binary anyway, so a one-time `code_verifier` is generated each time instead.
-- `client_id` is not secret, but it is stored in `~/.config/audio_player/`, not in the repository.
+- `client_id` is not secret, but it is stored in `~/.config/surplay/`, not in the repository.
 - `refresh_token` is effectively the account password → keyring only; never in a file, a log or git.
 - Qt provides this ready-made: `QOAuth2AuthorizationCodeFlow` (PKCE by default since Qt 6.8) + `QOAuthHttpServerReplyHandler`.
 
@@ -182,14 +183,14 @@ General limitations:
 
 ```
 SpotifyAuth ──logged in──► LibrespotProcess::start()
-                          │ QProcess: ~/.cargo/bin/librespot --name "Audio Player (<host>)"
+                          │ QProcess: ~/.cargo/bin/librespot --name "Surplay (<host>)"
                           │           --backend pulseaudio --disable-audio-cache --disable-discovery
                           │           --enable-oauth  (the first time it opens the browser to log in)
                           ▼
                  librespot logs in to Spotify ──► "Authenticated as …" ──► state = Running
-                          │ saves ~/.cache/audio_player/audio_player/librespot/credentials.json
+                          │ saves ~/.cache/surplay/surplay/librespot/credentials.json
                           ▼
-PlayerController sees "Audio Player (<host>)" in /me/player/devices
+PlayerController sees "Surplay (<host>)" in /me/player/devices
                           └──► transferPlayback(id, play=false), if nothing else is playing anywhere
 ```
 
@@ -235,7 +236,7 @@ The plan for the TopBar:
 - `TopBarController::shouldUseXWayland()`, before `QApplication` is created: a Wayland session + GNOME +
   the bar enabled + `QT_QPA_PLATFORM` not set → `QT_QPA_PLATFORM=xcb`. The whole program
   runs through XWayland (GNOME has `xwayland-native-scaling` enabled, so there is no blur).
-  To undo: `QT_QPA_PLATFORM=wayland ./build/audio_player`.
+  To undo: `QT_QPA_PLATFORM=wayland ./build/surplay`.
 - `TopBar.qml` is a separate `Window` (`transientParent: null`, so it does not hide with the main one), with the flags
   `Tool | Frameless | StaysOnTop | DoesNotAcceptFocus | BypassWindowManagerHint`. The last one makes the window
   override-redirect: GNOME does not manage it, so the position is exact, there is no "is ready" notification, and the window is on all
@@ -265,11 +266,11 @@ thread waits for the render thread, and the whole program, the bar included, fre
 The stutter detector on real GNOME showed main window frames of exactly 1000 ms; a test window
 covered by another window did the same (an alpha channel does not help). So for XWayland inside a
 Wayland session `main.cpp` sets `QSurfaceFormat::setSwapInterval(0)`: a frame does not wait, and Qt paces
-the animations itself (~100 fps, as with vsync). Restore vsync: `AUDIO_PLAYER_VSYNC=1`.
+the animations itself (~100 fps, as with vsync). Restore vsync: `SURPLAY_VSYNC=1`.
 
 ### How to find stutters
 
-`./build/audio_player --debug-frames` (or `AUDIO_PLAYER_DEBUG_FRAMES=1`) prints only hitches
+`./build/surplay --debug-frames` (or `SURPLAY_DEBUG_FRAMES=1`) prints only hitches
 to the terminal, as `[stutter]` lines: a frame that took longer than 50 ms from `beforeSynchronizing` to `frameSwapped`
 (measured on the render thread), and a GUI thread busy for longer than 80 ms. Next to it is the state of the main window
 (visible / minimized / hidden). `--debug-bar-cycle` expands and collapses the bar every 0.7 s, for measurements.

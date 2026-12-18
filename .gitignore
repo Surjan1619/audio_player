@@ -8,7 +8,7 @@ compile_commands.json
 .cache/
 
 # Secrets: NEVER commit.
-# client_id is kept in ~/.config/audio_player/, tokens in the system keyring.
+# client_id is kept in ~/.config/surplay/, tokens in the system keyring.
 .env
 *.env
 secrets.*

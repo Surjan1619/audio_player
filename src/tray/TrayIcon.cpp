@@ -11,7 +11,7 @@ TrayIcon::TrayIcon(QObject *parent)
     , m_menu(new QMenu)   // QMenu has no parent widget, so we delete it ourselves in the destructor
 {
     setIcon(makeIcon());
-    setToolTip("Audio Player");
+    setToolTip("Surplay");
 
     // Right-click menu. At the top: what is playing and the controls (visible when there is a track).
     m_nowPlayingAction = m_menu->addAction(QString());
@@ -55,7 +55,7 @@ void TrayIcon::setNowPlaying(const QString &title, const QString &artists, bool 
         a->setVisible(hasTrack);
 
     if (!hasTrack) {
-        setToolTip("Audio Player");
+        setToolTip("Surplay");
         return;
     }
     const QString line = artists.isEmpty() ? title : title + QStringLiteral(" — ") + artists;

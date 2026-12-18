@@ -33,7 +33,7 @@ QString SingleInstance::serverName()
     if (display.isEmpty())
         display = qEnvironmentVariable("WAYLAND_DISPLAY", QStringLiteral("none"));
     display.remove(QLatin1Char(':'));
-    return QStringLiteral("audio_player-%1-%2").arg(getuid()).arg(display);
+    return QStringLiteral("surplay-%1-%2").arg(getuid()).arg(display);
 }
 
 bool SingleInstance::claim()
