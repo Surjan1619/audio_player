@@ -33,14 +33,19 @@ audio_player/
 │   ├── player/LibrespotProcess  запуск librespot как Connect-девайса        (этап 5)
 │   ├── player/SpotifyClientProcess  официальный Spotify в фоне (запасной)  (этап 5)
 │   ├── library/ListModels       QAbstractListModel: плейлисты, треки        (этап 6)
-│   ├── library/LibraryController  загрузка библиотеки, «играть с трека»    (этап 6)
+│   ├── library/LibraryController  плейлисты, «Любимые», альбомы; «играть с трека» (этап 6)
+│   ├── library/SearchController   поиск: debounce, недавние запросы         (этап 9)
 │   ├── core/CachingNetworkFactory  дисковый кэш обложек для QML            (этап 6)
-│   └── platform/Mpris, TopBarPlacement   интеграция с рабочим столом       (этап 7)
+│   ├── core/CoverColor          «главный цвет» обложки для фона и свечения  (этап 8)
+│   ├── core/SingleInstance      одна копия программы (QLocalServer)        (этап 7)
+│   ├── core/UnixSignals         Ctrl+C / SIGTERM → штатный выход           (этап 7)
+│   ├── platform/TopBarController  место панели вверху, маска окна         (этап 7)
+│   └── platform/MprisService    MPRIS: меню GNOME и медиаклавиши (D-Bus)   (этап 7)
 └── qml/
     ├── Main.qml                 окно: вход ↔ интерфейс, навигация, всплывающие ошибки
     ├── Theme.qml                синглтон: цвета, шрифты, отступы, длительности анимаций
     ├── Sidebar.qml, PlayerBar.qml           боковая панель и нижний плеер-бар
-    ├── HomePage, LibraryPage, PlaylistPage, StatusPage, LoginPage, PlaceholderPage
+    ├── HomePage, LibraryPage, PlaylistPage, SearchPage, StatusPage, LoginPage, PlaceholderPage
     ├── Icon, IconButton, SeekBar, CoverImage, Equalizer   мелкие компоненты
     └── TopBar.qml               компактная панель вверху экрана             (этап 7)
 ```
@@ -72,7 +77,31 @@ audio_player/
 - **Кэш обложек** — `QQmlNetworkAccessManagerFactory` + `QNetworkDiskCache`
   (`~/.cache/audio_player/audio_player/covers`, до 200 МБ).
 - **Стиль Controls «Basic»** — задаётся в main.cpp: его можно перерисовать полностью.
-- **Снимок окна для проверки дизайна**: `./build/audio_player --screenshot shot.png --screenshot-page playlist`.
+- **Снимок окна для проверки дизайна**: `./build/audio_player --screenshot shot.png --screenshot-page playlist`
+  (также `search:<запрос>` и `search-album:<запрос>` — поиск и первый найденный альбом).
+- **Цвет из обложки** — `CoverColor` (C++, `QML_ELEMENT`): обложка через тот же дисковый кэш,
+  уменьшение до 48×48, вес пикселя = насыщенность × яркость², побеждает оттенок с наибольшим весом;
+  результат подгоняется под тёмную тему. В QML: `CoverColor { id: c; source: url }` → `c.color`.
+
+## Интеграция с рабочим столом (этап 7)
+
+- **Одна копия** — `SingleInstance`: первая копия слушает локальный сокет
+  `audio_player-<uid>-<дисплей>`, вторая подключается, шлёт `show` и выходит. Тестовые копии
+  (`--screenshot`, `--new-instance`, другой `DISPLAY`) работают рядом.
+- **Ctrl+C** — `UnixSignals`: обработчик сигнала пишет байт в `socketpair`, `QSocketNotifier`
+  превращает его в Qt-сигнал → `QCoreApplication::quit()` → деструкторы закрывают свой Spotify.
+- **MPRIS** — `MprisService` регистрирует `org.mpris.MediaPlayer2.audio_player` (адаптеры
+  `QDBusAbstractAdaptor`: свойства и методы становятся D-Bus-интерфейсом). Если на шине есть
+  `org.mpris.MediaPlayer2.spotify` (официальный клиент), наш снимается (`QDBusServiceWatcher`).
+- **Трей** — что играет в подсказке и меню, ⏮ ⏯ ⏭.
+- **Горячие клавиши окна** — `Shortcut` в Main.qml (пробел, Ctrl+←/→, Shift+←/→, Ctrl+↑/↓,
+  Ctrl+S, Ctrl+R, Ctrl+F). Поле ввода само забирает печатные клавиши, поэтому пробел в поиске — пробел.
+
+### Как проверять без мыши пользователя
+
+Виртуальный экран со своей мышью: `Xvfb :99 -screen 0 1920x1080x24 &`, затем
+`DISPLAY=:99 QT_QPA_PLATFORM=xcb ./build/audio_player` и `DISPLAY=:99 xdotool …`.
+MPRIS без официального Spotify — на отдельной шине: `dbus-run-session -- …`.
 
 ## Кто с кем общается
 
