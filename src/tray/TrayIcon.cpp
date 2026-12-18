@@ -13,7 +13,15 @@ TrayIcon::TrayIcon(QObject *parent)
     setIcon(makeIcon());
     setToolTip("Audio Player");
 
-    // Меню по правому клику. Пункты Prev / Play / Next добавим на этапе 7.
+    // Меню по правому клику. Сверху — что играет и кнопки управления (видны, когда есть трек).
+    m_nowPlayingAction = m_menu->addAction(QString());
+    m_nowPlayingAction->setEnabled(false);   // просто надпись, нажимать нечего
+    m_previousAction = m_menu->addAction("⏮  Предыдущий", this, &TrayIcon::previousRequested);
+    m_playPauseAction = m_menu->addAction("▶  Играть", this, &TrayIcon::playPauseRequested);
+    m_nextAction = m_menu->addAction("⏭  Следующий", this, &TrayIcon::nextRequested);
+    m_controlsSeparator = m_menu->addSeparator();
+    setNowPlaying({}, {}, false);
+
     m_menu->addAction("Показать / спрятать окно", this, &TrayIcon::toggleWindowRequested);
     // Пункт с галочкой: включить/выключить панель вверху экрана.
     m_topBarAction = m_menu->addAction("Панель вверху экрана");
@@ -37,6 +45,24 @@ void TrayIcon::setTopBarChecked(bool checked)
 {
     const QSignalBlocker blocker(m_topBarAction);   // не отправлять topBarToggled в ответ
     m_topBarAction->setChecked(checked);
+}
+
+void TrayIcon::setNowPlaying(const QString &title, const QString &artists, bool isPlaying)
+{
+    const bool hasTrack = !title.isEmpty();
+    for (QAction *a : { m_nowPlayingAction, m_previousAction, m_playPauseAction, m_nextAction,
+                        m_controlsSeparator })
+        a->setVisible(hasTrack);
+
+    if (!hasTrack) {
+        setToolTip("Audio Player");
+        return;
+    }
+    const QString line = artists.isEmpty() ? title : title + QStringLiteral(" — ") + artists;
+    // Длинные названия в меню обрезаем, чтобы меню не растягивалось на пол-экрана.
+    m_nowPlayingAction->setText(line.size() > 60 ? line.left(57) + QStringLiteral("…") : line);
+    m_playPauseAction->setText(isPlaying ? "⏸  Пауза" : "▶  Играть");
+    setToolTip((isPlaying ? QStringLiteral("▶ ") : QStringLiteral("⏸ ")) + line);
 }
 
 void TrayIcon::onActivated(QSystemTrayIcon::ActivationReason reason)

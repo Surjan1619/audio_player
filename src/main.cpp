@@ -266,6 +266,12 @@ int main(int argc, char *argv[])
     QObject::connect(&tray, &TrayIcon::topBarToggled, &topBar, &TopBarController::setEnabled);
     QObject::connect(&topBar, &TopBarController::enabledChanged, &tray,
                      [&] { tray.setTopBarChecked(topBar.isEnabled()); });
+    // Что играет → подсказка и меню трея; кнопки меню → команды плеера.
+    const auto updateTray = [&] { tray.setNowPlaying(player.title(), player.artists(), player.isPlaying()); };
+    QObject::connect(&player, &PlayerController::stateChanged, &tray, updateTray);
+    QObject::connect(&tray, &TrayIcon::previousRequested, &player, &PlayerController::previous);
+    QObject::connect(&tray, &TrayIcon::playPauseRequested, &player, &PlayerController::togglePlay);
+    QObject::connect(&tray, &TrayIcon::nextRequested, &player, &PlayerController::next);
     tray.show();
 
     // Если уже входили раньше — тихо восстановить сессию по refresh-токену из keyring.

@@ -18,11 +18,17 @@ public:
 
     // Отметить галочку «Панель вверху экрана» (без отправки сигнала).
     void setTopBarChecked(bool checked);
+    // Что играет: подсказка над иконкой, строка в меню и текст кнопки ⏯.
+    // Пустой title — ничего не играет (кнопки управления прячутся).
+    void setNowPlaying(const QString &title, const QString &artists, bool isPlaying);
 
 signals:
     void toggleWindowRequested();   // показать/спрятать главное окно
     void quitRequested();           // выйти из программы
     void topBarToggled(bool enabled);   // включить/выключить панель-«остров» вверху экрана
+    void previousRequested();
+    void playPauseRequested();
+    void nextRequested();
 
 private:
     void onActivated(QSystemTrayIcon::ActivationReason reason);
@@ -30,4 +36,9 @@ private:
 
     QMenu *m_menu = nullptr;
     QAction *m_topBarAction = nullptr;
+    QAction *m_nowPlayingAction = nullptr;   // строка «Трек — исполнитель» (некликабельная)
+    QAction *m_previousAction = nullptr;
+    QAction *m_playPauseAction = nullptr;
+    QAction *m_nextAction = nullptr;
+    QAction *m_controlsSeparator = nullptr;
 };
