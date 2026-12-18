@@ -43,6 +43,15 @@ ApplicationWindow {
         root.hide()
     }
 
+    // Свернули окно — тоже прячем в трей. Зачем: через XWayland свёрнутое окно GNOME формально
+    // остаётся «видимым», Qt продолжает рисовать в него кадры, а GNOME их не показывает и
+    // придерживает — из-за этого начинала тормозить и панель вверху. Спрятанное окно Qt не
+    // рисует совсем. Вернуть: клик по обложке в панели вверху или пункт трея.
+    onVisibilityChanged: (visibility) => {
+        if (visibility === Window.Minimized)
+            Qt.callLater(root.hide)   // после того как обработка сворачивания закончится
+    }
+
     // --- Навигация ---
     // StackView.replace меняет страницу с анимацией (см. replaceEnter/replaceExit ниже).
     function navigate(name) {
@@ -88,7 +97,7 @@ ApplicationWindow {
         controller: root.topBar
         visible: root.loggedIn && root.topBar.enabled
         onOpenMainWindow: {
-            root.show()
+            root.showNormal()   // showNormal, а не show: снять «свёрнутое» состояние, если оно осталось
             root.raise()
             root.requestActivate()
         }

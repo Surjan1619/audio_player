@@ -221,7 +221,7 @@ int main(int argc, char *argv[])
         if (window->isVisible()) {
             window->hide();
         } else {
-            window->show();
+            window->showNormal();   // снимает и «свёрнутое» состояние
             window->raise();
             window->requestActivate();
         }
