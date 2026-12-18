@@ -6,6 +6,7 @@
 #include <QCommandLineParser>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QSurfaceFormat>
 #include <QTimer>
 
 #include "core/CachingNetworkFactory.h"
@@ -77,6 +78,22 @@ int main(int argc, char *argv[])
     app.setApplicationDisplayName("Audio Player");
     app.setOrganizationName("audio_player");
     app.setApplicationVersion("0.1.0");
+
+    // XWayland придерживает кадры окна, которого не видно (закрыто другими окнами, свёрнуто):
+    // подтверждение вывода приходит раз в секунду. С vsync Qt ждёт это подтверждение, а пока
+    // ждёт — стоит основной поток всей программы, и вместе с главным окном замирает панель
+    // вверху. Датчик рывков показывал кадры главного окна ровно по 1000 мс.
+    // Без ожидания vsync (swapInterval 0) кадр не ждёт: темп анимаций Qt держит сам, по частоте
+    // экрана (замер: те же ~100 кадров/с, ~4 % одного ядра). Разрывов картинки нет — XWayland-окна
+    // всё равно собирает в кадр GNOME. В «чистом» X11 без композитора так нельзя, поэтому только
+    // XWayland внутри Wayland-сессии. Вернуть vsync: AUDIO_PLAYER_VSYNC=1.
+    if (QGuiApplication::platformName() == QLatin1String("xcb")
+        && qgetenv("XDG_SESSION_TYPE") == "wayland"
+        && !qEnvironmentVariableIntValue("AUDIO_PLAYER_VSYNC")) {
+        QSurfaceFormat format = QSurfaceFormat::defaultFormat();
+        format.setSwapInterval(0);
+        QSurfaceFormat::setDefaultFormat(format);
+    }
 
     // Аргументы командной строки: ./build/audio_player --help
     QCommandLineParser parser;
