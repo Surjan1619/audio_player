@@ -81,10 +81,22 @@
 - [x] **Проверить:** ⏯, ⏭, ⏮, перемотка, громкость, переключение между телефоном и компьютером
 - [ ] 📖 `QElapsedTimer` + `progressMs()`: как прогресс идёт плавно без запроса к сети каждые 250 мс
 - [ ] 📖 Почему в слайдере `Connections` вместо привязки `value: player.progressMs` (комментарий в `NowPlayingCard.qml`)
-- [ ] **Звук, вариант B (по желанию):** свой Connect-девайс через `librespot`
-  - [ ] Поставить Rust (`sudo apt install cargo`) и `cargo install librespot` — сейчас ни cargo, ни librespot нет
-  - [ ] Класс `LibrespotProcess` (`QProcess`): запуск `librespot --name "AudioPlayer" --backend pulseaudio …`, перезапуск при падении
-  - [ ] После запуска найти наш девайс в `/me/player/devices` и сделать `transferTo`
+- [x] **Звук, вариант B:** свой Connect-девайс через `librespot` — программа играет сама, без телефона
+  - [x] Rust из apt (`cargo rustc libasound2-dev libpulse-dev`), `cargo install librespot --locked --features pulseaudio-backend` → `~/.cargo/bin/librespot` (0.8.0)
+  - [x] Класс `LibrespotProcess` (`QProcess`): запуск после входа, остановка при выходе, перезапуск с паузой 1/2/4/8 с
+  - [x] Вход librespot — свой, через браузер (`--enable-oauth`), один раз; дальше — `credentials.json` в `~/.cache/audio_player/librespot`
+        (попытка входить нашим токеном не работает: Spotify отклоняет такие данные для Connect с `INVALID_CREDENTIALS`)
+  - [x] Защита от цикла перезапусков: счётчик падений обнуляется только после 30 с стабильной работы, паузы 2/4/8/16 с, после 5 падений — стоп
+  - [x] `PlayerController::setPreferredDeviceName`: автоперенос на своё устройство, если нигде ничего не играет; ▶ выбирает его первым
+  - [x] `--disable-audio-cache` (аудио на диск не пишем), `--disable-discovery` (не светимся в локальной сети)
+  - [x] Проверено: вход librespot через браузер работает, но **Spotify отказывает вашему аккаунту в ключах расшифровки**
+        (`error audio key 0 1`, известная проблема librespot #1649 — сервер Spotify, не наш код, исправления пока нет)
+  - [x] Защита: 3 отказа в ключе подряд → librespot останавливается и выключается в настройках (`librespot/enabled=false`),
+        программа работает как пульт; включить снова: `./build/audio_player --enable-librespot`
+  - [ ] Время от времени проверять: обновить librespot (`cargo install librespot --locked --features pulseaudio-backend`)
+        и запустить с `--enable-librespot` — вдруг Spotify/librespot починили
+  - [ ] 📖 `QProcess`: как программа запускает другую программу и читает её вывод построчно (`onOutput`)
+  - [ ] Отладка: `AUDIO_PLAYER_DEBUG=1 ./build/audio_player` — полный лог librespot
 - [ ] 📖 Ограничения: Premium, DRM, ToS — раздел «Звук» в ARCHITECTURE.md
 
 ## Этап 6. Главное окно (QML)

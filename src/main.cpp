@@ -9,6 +9,7 @@
 
 #include "core/Settings.h"
 #include "core/TokenStore.h"
+#include "player/LibrespotProcess.h"
 #include "player/PlayerController.h"
 #include "spotify/SpotifyApi.h"
 #include "spotify/SpotifyAuth.h"
@@ -64,8 +65,11 @@ int main(int argc, char *argv[])
         "client-id", "Сохранить Client ID приложения Spotify в настройки.", "id");
     const QCommandLineOption testKeychainOption(
         "test-keychain", "Проверить сохранение в системный keyring и выйти.");
+    const QCommandLineOption enableLibrespotOption(
+        "enable-librespot", "Снова включить свой звук (librespot), если он был выключен.");
     parser.addOption(clientIdOption);
     parser.addOption(testKeychainOption);
+    parser.addOption(enableLibrespotOption);
     parser.process(app);   // при --help / --version печатает текст и сам завершает программу
 
     // Settings создаём после setOrganizationName/setApplicationName — от них зависит путь к файлу.
@@ -77,6 +81,11 @@ int main(int argc, char *argv[])
 
     if (parser.isSet(testKeychainOption))
         return runKeychainTest(app);
+
+    if (parser.isSet(enableLibrespotOption)) {
+        LibrespotProcess::setEnabledInSettings(true);
+        qInfo() << "Свой звук (librespot) снова включён";
+    }
 
     if (settings.hasClientId()) {
         qInfo() << "Client ID задан, redirect URI:" << settings.redirectUri();
@@ -97,6 +106,27 @@ int main(int argc, char *argv[])
     SpotifyAuth auth(settings, tokenStore);
     SpotifyApi api(auth);                  // HTTP-запросы к Web API (берёт токен у auth)
     PlayerController player(api, auth);    // «пульт» для UI: что играет, устройства
+    LibrespotProcess librespot;      // свой динамик Spotify Connect на этом компьютере
+
+    // librespot запускаем после входа в Spotify и останавливаем при выходе из аккаунта.
+    // Если он не установлен — просто работаем как пульт для других устройств.
+    QObject::connect(&auth, &SpotifyAuth::stateChanged, &librespot, [&] {
+        if (auth.state() == SpotifyAuth::State::LoggedIn) {
+            librespot.start();
+            if (librespot.state() == LibrespotProcess::State::Starting)
+                player.setPreferredDeviceName(librespot.deviceName());
+        } else if (auth.state() == SpotifyAuth::State::LoggedOut) {
+            librespot.stop();
+        }
+    });
+    // librespot сломался или выключился — больше не выбираем его устройство для ▶.
+    QObject::connect(&librespot, &LibrespotProcess::stateChanged, &player, [&] {
+        const auto st = librespot.state();
+        if (st == LibrespotProcess::State::Disabled || st == LibrespotProcess::State::Failed)
+            player.setPreferredDeviceName({});
+    });
+    if (librespot.state() == LibrespotProcess::State::NotInstalled)
+        qInfo() << "librespot не найден — звук только через другие устройства Spotify (см. TODO, этап 5)";
 
     // Движок QML: читает Main.qml и создаёт из него окно.
     QQmlApplicationEngine engine;
@@ -118,6 +148,7 @@ int main(int argc, char *argv[])
         { "redirectUri", settings.redirectUri() },
         { "auth", QVariant::fromValue(&auth) },
         { "player", QVariant::fromValue(&player) },
+        { "librespot", QVariant::fromValue(&librespot) },
     });
 
     engine.loadFromModule("AudioPlayer", "Main");

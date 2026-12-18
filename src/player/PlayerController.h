@@ -67,6 +67,11 @@ public:
     // Спросить у Spotify текущее состояние и список устройств.
     Q_INVOKABLE void refresh();
 
+    // «Своё» устройство — librespot на этом компьютере. Когда оно появится в списке, а нигде
+    // ничего не играет, воспроизведение переносится на него (без автозапуска музыки).
+    // Если что-то уже играет на телефоне — не перехватываем: пользователь переключит сам.
+    void setPreferredDeviceName(const QString &name);
+
     // Команды
     Q_INVOKABLE void togglePlay();
     Q_INVOKABLE void play();
@@ -91,6 +96,8 @@ private:
     void onCommandFinished(const spotify::ApiError &error);   // общий обработчик ответа на команду
     void setError(const QString &message);
     void onLoginStateChanged();
+    void maybeTransferToPreferred();
+    QString preferredDeviceId() const;   // id «своего» устройства, если оно сейчас в списке
 
     SpotifyApi &m_api;
     SpotifyAuth &m_auth;
@@ -98,6 +105,8 @@ private:
     std::optional<spotify::PlaybackState> m_state;   // пусто = ничего не играет
     QList<spotify::Device> m_devices;
     QString m_errorString;
+    QString m_preferredDeviceName;
+    bool m_autoTransferDone = false;   // переносим автоматически только один раз за сессию
 
     // Прогресс: m_state->progressMs — значение на момент последнего ответа Spotify,
     // m_progressClock — сколько времени прошло с тех пор. Текущая позиция = их сумма (если играет).

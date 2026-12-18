@@ -20,6 +20,7 @@ ApplicationWindow {
     required property string redirectUri
     required property SpotifyAuth auth     // живой объект из C++: свойства обновляются сами
     required property PlayerController player
+    required property LibrespotProcess librespot
 
     readonly property bool loggedIn: auth.state === SpotifyAuth.LoggedIn
     readonly property bool busy: auth.state === SpotifyAuth.LoggingIn
@@ -96,6 +97,18 @@ ApplicationWindow {
                            : root.busy   ? "Этап 3 — входим… (подтвердите в браузере)"
                                          : "Этап 3 — вход через Spotify"
                     hint: root.auth.errorString
+                }
+                StatusRow {
+                    readonly property int st: root.librespot.state
+                    ok: st === LibrespotProcess.Running
+                    label: st === LibrespotProcess.Running  ? "Свой звук: «" + root.librespot.deviceName + "» готов"
+                         : st === LibrespotProcess.Starting ? "Свой звук: запускаем librespot…"
+                         : st === LibrespotProcess.NotInstalled ? "Свой звук: librespot не установлен"
+                         : st === LibrespotProcess.Failed   ? "Свой звук: ошибка librespot"
+                         : st === LibrespotProcess.Disabled ? "Свой звук: выключен (Spotify не выдаёт ключи)"
+                                                            : "Свой звук: выключен (нужен вход)"
+                    hint: st === LibrespotProcess.NotInstalled ? "cargo install librespot --locked --features pulseaudio-backend"
+                                                               : root.librespot.errorString
                 }
             }
 

@@ -77,7 +77,41 @@ void PlayerController::refresh()
             return;   // ошибку уже покажет запрос выше
         m_devices = devices;
         emit devicesChanged();
+        maybeTransferToPreferred();
     });
+}
+
+void PlayerController::setPreferredDeviceName(const QString &name)
+{
+    m_preferredDeviceName = name;
+    m_autoTransferDone = false;
+    refreshSoon();   // librespot только что запустился — быстрее увидеть его в списке
+}
+
+QString PlayerController::preferredDeviceId() const
+{
+    if (m_preferredDeviceName.isEmpty())
+        return {};
+    for (const spotify::Device &d : m_devices) {
+        if (d.name == m_preferredDeviceName)
+            return d.id;
+    }
+    return {};
+}
+
+void PlayerController::maybeTransferToPreferred()
+{
+    if (m_autoTransferDone)
+        return;
+    const QString id = preferredDeviceId();
+    if (id.isEmpty())
+        return;                    // librespot ещё не появился в списке — подождём следующего опроса
+    m_autoTransferDone = true;
+    if (isPlaying())
+        return;                    // что-то уже играет (например, на телефоне) — не перехватываем
+    // play = false: устройство станет активным, но музыка не заиграет сама — ждём ▶.
+    m_api.transferPlayback(id, /*play=*/false, this,
+                           [this](const ApiError &e) { onCommandFinished(e); });
 }
 
 void PlayerController::applyState(const std::optional<spotify::PlaybackState> &state)
@@ -147,8 +181,10 @@ void PlayerController::play()
     // Нигде не играет (нет активного устройства) — обычный play получил бы 404.
     // Если какое-то устройство доступно, переносим воспроизведение на него с play = true:
     // Spotify продолжит с того места, где вы остановились.
+    // Сначала — «своё» устройство (librespot), если оно есть; иначе — первое в списке.
     if (!m_state && !m_devices.isEmpty()) {
-        transferTo(m_devices.first().id);
+        const QString preferred = preferredDeviceId();
+        transferTo(preferred.isEmpty() ? m_devices.first().id : preferred);
         return;
     }
     if (m_state) {   // оптимистично: сразу показываем «играет»
