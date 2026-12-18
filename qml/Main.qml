@@ -182,13 +182,14 @@ ApplicationWindow {
         Rectangle {
             id: toast
             property string message
+            property bool isError: true   // ошибка — красная рамка, подсказка — фиолетовая
             anchors.horizontalCenter: parent.horizontalCenter
             y: parent.height - 88 - Theme.gap - height - 12
             width: Math.min(toastText.implicitWidth + 40, parent.width * 0.6)
             height: toastText.implicitHeight + 20
             radius: height / 2
             color: Theme.surfaceHigh
-            border.color: Qt.alpha(Theme.error, 0.6)
+            border.color: Qt.alpha(isError ? Theme.error : Theme.accent, 0.6)
             opacity: 0
             visible: opacity > 0
 
@@ -203,10 +204,11 @@ ApplicationWindow {
                 horizontalAlignment: Text.AlignHCenter
             }
 
-            function show(text) {
+            function show(text, error) {
                 if (text.length === 0)
                     return
                 message = text
+                isError = error !== false
                 toastAnim.restart()
             }
 
@@ -221,6 +223,11 @@ ApplicationWindow {
             Connections {
                 target: root.player
                 function onErrorStringChanged() { toast.show(root.player.errorString) }
+                // ▶ нажали, пока Spotify в фоне запускается: команда отложена, объясняем почему тихо.
+                function onWaitingForDeviceChanged() {
+                    if (root.player.waitingForDevice)
+                        toast.show("Spotify в фоне запускается — заиграет, как только будет готов", false)
+                }
             }
         }
     }
