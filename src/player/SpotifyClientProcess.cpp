@@ -113,8 +113,10 @@ void SpotifyClientProcess::stop()
         return;   // не наш — не трогаем
     qInfo() << "Закрываем Spotify, который запускали мы";
     m_process.terminate();
-    if (!m_process.waitForFinished(5000))
-        m_process.kill();
+    if (!m_process.waitForFinished(5000)) {
+        m_process.kill();                 // не закрылся сам — завершаем принудительно
+        m_process.waitForFinished(2000);  // и дожидаемся, иначе QProcess удалится при живом процессе
+    }
     m_startedByUs = false;
     setState(State::Stopped);
 }
