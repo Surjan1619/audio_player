@@ -48,9 +48,20 @@ ApplicationWindow {
     // остаётся «видимым», Qt продолжает рисовать в него кадры, а GNOME их не показывает и
     // придерживает — из-за этого начинала тормозить и панель вверху. Спрятанное окно Qt не
     // рисует совсем. Вернуть: клик по обложке в панели вверху или пункт трея.
+    // Но GNOME «сворачивает» окно и при переключении рабочего стола — тогда прятать не надо,
+    // иначе окно пропадало бы с другого стола. Проверку делаем чуть позже: GNOME сначала
+    // меняет состояние окна, а номер стола может прийти следом.
     onVisibilityChanged: (visibility) => {
         if (visibility === Window.Minimized)
-            Qt.callLater(root.hide)   // после того как обработка сворачивания закончится
+            minimizeCheck.restart()
+    }
+    Timer {
+        id: minimizeCheck
+        interval: 150
+        onTriggered: {
+            if (root.visibility === Window.Minimized && root.topBar.isOnCurrentWorkspace(root))
+                root.hide()
+        }
     }
 
     // --- Навигация ---
@@ -98,7 +109,7 @@ ApplicationWindow {
     Hotkey { sequence: "Ctrl+S"; onActivated: root.player.toggleShuffle() }
     Hotkey { sequence: "Ctrl+R"; onActivated: root.player.cycleRepeat() }
     Hotkey {
-        sequence: StandardKey.Find   // Ctrl+F
+        sequences: [StandardKey.Find]   // Ctrl+F (и другие системные сочетания «Найти»)
         onActivated: {
             root.navigate("search")
             // Страница поиска могла уже быть открыта — тогда просто вернуть фокус в поле.

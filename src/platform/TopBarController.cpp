@@ -1,6 +1,9 @@
 #include "TopBarController.h"
 
 #include <QGuiApplication>
+#include <xcb/xcb.h>
+
+#include <QGuiApplication>
 #include <QRegion>
 #include <QScreen>
 #include <QSettings>
@@ -81,4 +84,39 @@ void TopBarController::setMask(const QRect &rect)
     if (!m_window)
         return;
     m_window->setMask(rect.isEmpty() ? QRegion() : QRegion(rect));
+}
+
+namespace {
+// Прочитать свойство-число (CARDINAL) окна X11. -1 — свойства нет.
+long readCardinal(xcb_connection_t *c, xcb_window_t window, const char *name)
+{
+    const xcb_intern_atom_cookie_t ac = xcb_intern_atom(c, true, uint16_t(qstrlen(name)), name);
+    xcb_intern_atom_reply_t *atom = xcb_intern_atom_reply(c, ac, nullptr);
+    if (!atom)
+        return -1;
+    const xcb_atom_t id = atom->atom;
+    free(atom);
+    if (id == XCB_ATOM_NONE)
+        return -1;
+    const xcb_get_property_cookie_t pc = xcb_get_property(c, false, window, id, XCB_ATOM_CARDINAL, 0, 1);
+    xcb_get_property_reply_t *reply = xcb_get_property_reply(c, pc, nullptr);
+    long value = -1;
+    if (reply && xcb_get_property_value_length(reply) >= 4)
+        value = *static_cast<const uint32_t *>(xcb_get_property_value(reply));
+    free(reply);
+    return value;
+}
+}
+
+bool TopBarController::isOnCurrentWorkspace(QWindow *window) const
+{
+    auto *x11 = qApp->nativeInterface<QNativeInterface::QX11Application>();
+    if (!window || !x11)
+        return true;
+    xcb_connection_t *c = x11->connection();
+    const xcb_screen_t *screen = xcb_setup_roots_iterator(xcb_get_setup(c)).data;
+    const long current = readCardinal(c, screen->root, "_NET_CURRENT_DESKTOP");
+    const long own = readCardinal(c, xcb_window_t(window->winId()), "_NET_WM_DESKTOP");
+    // 0xFFFFFFFF — окно «на всех столах»; нет данных — считаем, что на текущем.
+    return current < 0 || own < 0 || own == 0xFFFFFFFFL || own == current;
 }

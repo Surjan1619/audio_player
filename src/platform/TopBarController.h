@@ -43,6 +43,11 @@ public:
     // Маска в координатах окна. Пустой прямоугольник — снять маску.
     Q_INVOKABLE void setMask(const QRect &rect);
 
+    // Окно свернули сами или его «свернул» GNOME, потому что переключили рабочий стол?
+    // В X11 оба случая выглядят одинаково (состояние Iconic), поэтому сравниваем рабочий
+    // стол окна (_NET_WM_DESKTOP) с текущим (_NET_CURRENT_DESKTOP). Не X11 — true.
+    Q_INVOKABLE bool isOnCurrentWorkspace(QWindow *window) const;
+
     // Нужно ли запускать программу через XWayland, чтобы панель встала на место.
     // Вызывается в main.cpp ДО создания QApplication (там решается платформа Qt).
     static bool shouldUseXWayland();

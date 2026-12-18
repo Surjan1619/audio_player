@@ -9,6 +9,7 @@
 #include <QTimer>
 
 #include "core/CachingNetworkFactory.h"
+#include "core/FrameMonitor.h"
 #include "core/Settings.h"
 #include "core/SingleInstance.h"
 #include "core/UnixSignals.h"
@@ -102,6 +103,12 @@ int main(int argc, char *argv[])
     const QCommandLineOption newInstanceOption(
         "new-instance", "Запустить ещё одну копию, даже если программа уже работает (для отладки).");
     parser.addOption(newInstanceOption);
+    // Для отладки плавности: панель сама раскрывается/сворачивается каждые 0,7 с.
+    const QCommandLineOption barCycleOption("debug-bar-cycle", "Отладка: качать панель вверху.");
+    parser.addOption(barCycleOption);
+    const QCommandLineOption debugFramesOption(
+        "debug-frames", "Отладка: писать в терминал рывки анимаций (то же: AUDIO_PLAYER_DEBUG_FRAMES=1).");
+    parser.addOption(debugFramesOption);
     parser.process(app);   // при --help / --version печатает текст и сам завершает программу
 
     // Settings создаём после setOrganizationName/setApplicationName — от них зависит путь к файлу.
@@ -279,6 +286,25 @@ int main(int argc, char *argv[])
 
     // Если уже входили раньше — тихо восстановить сессию по refresh-токену из keyring.
     auth.restoreSession();
+
+    // Датчик рывков: --debug-frames или AUDIO_PLAYER_DEBUG_FRAMES=1.
+    if (parser.isSet(debugFramesOption) || qEnvironmentVariableIsSet("AUDIO_PLAYER_DEBUG_FRAMES")) {
+        auto *monitor = new FrameMonitor(window, &app);
+        monitor->watch(window, QStringLiteral("главное окно"));
+        for (QWindow *w : QGuiApplication::topLevelWindows())
+            if (auto *quick = qobject_cast<QQuickWindow *>(w); quick && quick != window)
+                monitor->watch(quick, QStringLiteral("панель"));
+    }
+
+    if (parser.isSet(barCycleOption)) {
+        auto *cycle = new QTimer(&app);
+        QObject::connect(cycle, &QTimer::timeout, window, [window] {
+            for (QWindow *w : QGuiApplication::topLevelWindows())
+                if (w != window && w->property("expanded").isValid())
+                    w->setProperty("expanded", !w->property("expanded").toBool());
+        });
+        cycle->start(700);
+    }
 
     if (parser.isSet(screenshotOption)) {
         const QString file = parser.value(screenshotOption);

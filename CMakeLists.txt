@@ -51,6 +51,8 @@ qt_add_executable(audio_player
     src/core/CachingNetworkFactory.cpp
     src/core/CoverColor.h
     src/core/CoverColor.cpp
+    src/core/FrameMonitor.h
+    src/core/FrameMonitor.cpp
     src/core/SingleInstance.h
     src/core/SingleInstance.cpp
     src/core/UnixSignals.h
@@ -115,7 +117,7 @@ target_include_directories(audio_player PRIVATE
 )
 
 target_link_libraries(audio_player PRIVATE
-    Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::Network Qt6::NetworkAuth Qt6::DBus
+    Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::Network Qt6::NetworkAuth Qt6::DBus xcb
 )
 
 # Побольше предупреждений компилятора — они ловят ошибки раньше, чем запуск
