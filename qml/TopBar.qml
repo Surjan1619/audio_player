@@ -38,7 +38,6 @@ Window {
     Behavior on collapsedWidth { NumberAnimation { duration: Theme.slow; easing.type: Easing.InOutCubic } }
     readonly property size collapsedSize: Qt.size(collapsedWidth, 42)
     readonly property size expandedSize: Qt.size(470, 150)
-    readonly property size targetSize: expanded ? expandedSize : Qt.size(hasTrack ? 320 : 210, 42)
 
     // «Раскрытость» 0 → 1. Одно число управляет всем: размером капсулы и прозрачностью
     // обоих видов. Анимируется только оно, поэтому всё движется согласованно, без рывков.
@@ -53,7 +52,12 @@ Window {
         const m = shadowMargin
         return Qt.rect((width - size.width) / 2 - m, 0, size.width + 2 * m, island.y + size.height + m)
     }
-    function updateMask() { controller.setMask(maskFor(targetSize)) }
+    // Размер считаем прямо из expanded/hasTrack, а не через отдельное свойство-привязку:
+    // в обработчике onExpandedChanged такая привязка может быть ещё не пересчитана
+    // (QML обновляет зависимые привязки после обработчиков) — и маска получилась бы старой.
+    function updateMask() {
+        controller.setMask(maskFor(expanded ? expandedSize : Qt.size(hasTrack ? 320 : 210, 42)))
+    }
     onVisibleChanged: if (visible) updateMask()
     onHasTrackChanged: if (!expanded) updateMask()
     onExpandedChanged: {
