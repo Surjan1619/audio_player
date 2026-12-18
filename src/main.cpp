@@ -10,6 +10,8 @@
 
 #include "core/CachingNetworkFactory.h"
 #include "core/Settings.h"
+#include "core/SingleInstance.h"
+#include "core/UnixSignals.h"
 #include "core/TokenStore.h"
 #include "library/LibraryController.h"
 #include "player/LibrespotProcess.h"
@@ -95,6 +97,9 @@ int main(int argc, char *argv[])
         "page", "home");
     parser.addOption(screenshotOption);
     parser.addOption(screenshotPageOption);
+    const QCommandLineOption newInstanceOption(
+        "new-instance", "Запустить ещё одну копию, даже если программа уже работает (для отладки).");
+    parser.addOption(newInstanceOption);
     parser.process(app);   // при --help / --version печатает текст и сам завершает программу
 
     // Settings создаём после setOrganizationName/setApplicationName — от них зависит путь к файлу.
@@ -106,6 +111,21 @@ int main(int argc, char *argv[])
 
     if (parser.isSet(testKeychainOption))
         return runKeychainTest(app);
+
+    // Только одна копия: если программа уже работает — показываем её окно и выходим.
+    // Снимки (--screenshot) и --new-instance — исключения: им нужно работать рядом с основной копией.
+    SingleInstance singleInstance;
+    if (!parser.isSet(screenshotOption) && !parser.isSet(newInstanceOption) && !singleInstance.claim()) {
+        qInfo() << "Программа уже запущена — показываем её окно";
+        return EXIT_SUCCESS;
+    }
+
+    // Ctrl+C / SIGTERM → штатный выход: деструкторы закроют Spotify, который мы запускали.
+    UnixSignals unixSignals;
+    QObject::connect(&unixSignals, &UnixSignals::quitRequested, &app, [](int signalNumber) {
+        qInfo() << "Получен сигнал" << signalNumber << "— завершаемся (повторный Ctrl+C — сразу)";
+        QCoreApplication::quit();
+    });
 
     if (parser.isSet(enableLibrespotOption)) {
         LibrespotProcess::setEnabledInSettings(true);
@@ -217,15 +237,19 @@ int main(int argc, char *argv[])
     // Иконка в трее. Она ничего не знает об окне — только испускает сигналы,
     // а что с ними делать, решаем здесь. Так классы остаются независимыми.
     TrayIcon tray;
-    QObject::connect(&tray, &TrayIcon::toggleWindowRequested, window, [window] {
-        if (window->isVisible()) {
+    const auto showWindow = [window] {
+        window->showNormal();   // снимает и «свёрнутое» состояние
+        window->raise();
+        window->requestActivate();
+    };
+    QObject::connect(&tray, &TrayIcon::toggleWindowRequested, window, [window, showWindow] {
+        if (window->isVisible())
             window->hide();
-        } else {
-            window->showNormal();   // снимает и «свёрнутое» состояние
-            window->raise();
-            window->requestActivate();
-        }
+        else
+            showWindow();
     });
+    // Повторный запуск программы поднимает уже открытое окно.
+    QObject::connect(&singleInstance, &SingleInstance::activationRequested, window, showWindow);
     QObject::connect(&tray, &TrayIcon::quitRequested, &app, &QApplication::quit);
     // Галочка «Панель вверху экрана» в трее ↔ настройка topBar.enabled.
     tray.setTopBarChecked(topBar.isEnabled());

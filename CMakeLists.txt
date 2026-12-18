@@ -47,6 +47,10 @@ qt_add_executable(audio_player
     src/library/LibraryController.cpp
     src/core/CachingNetworkFactory.h
     src/core/CachingNetworkFactory.cpp
+    src/core/SingleInstance.h
+    src/core/SingleInstance.cpp
+    src/core/UnixSignals.h
+    src/core/UnixSignals.cpp
     src/platform/TopBarController.h
     src/platform/TopBarController.cpp
 )

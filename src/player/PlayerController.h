@@ -7,6 +7,8 @@
 #include <QTimer>
 #include <QUrl>
 #include <QVariantList>
+
+#include <functional>
 #include <QtQml/qqmlregistration.h>
 
 class SpotifyApi;
@@ -44,6 +46,8 @@ class PlayerController : public QObject
     // Список устройств для QML: [{id, name, type, isActive}, …]
     Q_PROPERTY(QVariantList devices READ devices NOTIFY devicesChanged)
     Q_PROPERTY(QString errorString READ errorString NOTIFY errorStringChanged)
+    // true — команда (▶, играть плейлист) ждёт, пока появится устройство (Spotify в фоне запускается)
+    Q_PROPERTY(bool waitingForDevice READ waitingForDevice NOTIFY waitingForDeviceChanged)
 
 public:
     PlayerController(SpotifyApi &api, SpotifyAuth &auth, QObject *parent = nullptr);
@@ -65,6 +69,7 @@ public:
     int progressMs() const;
     QVariantList devices() const;
     QString errorString() const { return m_errorString; }
+    bool waitingForDevice() const { return bool(m_pendingCommand); }
 
     // Спросить у Spotify текущее состояние и список устройств.
     Q_INVOKABLE void refresh();
@@ -93,6 +98,7 @@ signals:
     void progressChanged();
     void devicesChanged();
     void errorStringChanged();
+    void waitingForDeviceChanged();
     void trackChanged();   // сменился трек (по id) — пригодится для анимации обложки и уведомлений
 
 private:
@@ -107,6 +113,10 @@ private:
     // На какое устройство отправить новую музыку: пусто = на активное; иначе «своё» или первое.
     // false — устройств нет вообще (ошибка уже показана).
     bool pickTargetDevice(QString *deviceId);
+    // Устройств ещё нет, но «своё» скоро появится (Spotify в фоне запускается)?
+    // Тогда запоминаем команду и выполняем её, как только устройство появится в списке.
+    bool deferUntilDevice(std::function<void()> command);
+    void setPendingCommand(std::function<void()> command);
 
     SpotifyApi &m_api;
     SpotifyAuth &m_auth;
@@ -125,4 +135,8 @@ private:
     QTimer m_progressTimer;   // перерисовка прогресса
     QTimer m_refreshSoonTimer;
     QTimer m_followUpTimer;   // повторная перепроверка через секунду после команды
+
+    // Отложенная команда (см. deferUntilDevice) и сколько её ждать, прежде чем сдаться.
+    std::function<void()> m_pendingCommand;
+    QTimer m_pendingTimeout;
 };

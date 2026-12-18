@@ -15,6 +15,8 @@ constexpr int kPollIdleMs = 5000;      // на паузе или когда ни
 constexpr int kProgressTickMs = 250;   // плавность полоски прогресса (это локально, без сети)
 constexpr int kRefreshAfterCommandMs = 250;   // первая перепроверка после команды (запрос ~0.25 с)
 constexpr int kFollowUpRefreshMs = 1000;      // вторая — если Spotify не успел применить команду к первой
+constexpr int kPendingPollMs = 1000;          // пока команда ждёт устройство — спрашиваем каждую секунду
+constexpr int kPendingTimeoutMs = 30000;      // официальный Spotify обычно запускается за 3–10 с
 }
 
 PlayerController::PlayerController(SpotifyApi &api, SpotifyAuth &auth, QObject *parent)
@@ -43,6 +45,14 @@ PlayerController::PlayerController(SpotifyApi &api, SpotifyAuth &auth, QObject *
     m_followUpTimer.setInterval(kFollowUpRefreshMs);
     connect(&m_followUpTimer, &QTimer::timeout, this, &PlayerController::refresh);
 
+    m_pendingTimeout.setSingleShot(true);
+    m_pendingTimeout.setInterval(kPendingTimeoutMs);
+    connect(&m_pendingTimeout, &QTimer::timeout, this, [this] {
+        setPendingCommand({});
+        setError(QStringLiteral("Spotify в фоне так и не появился как устройство за 30 секунд. "
+                                "Откройте Spotify вручную или выберите другое устройство."));
+    });
+
     connect(&m_auth, &SpotifyAuth::stateChanged, this, &PlayerController::onLoginStateChanged);
 }
 
@@ -54,6 +64,7 @@ void PlayerController::onLoginStateChanged()
     } else if (m_auth.state() == SpotifyAuth::State::LoggedOut) {
         m_pollTimer.stop();
         m_progressTimer.stop();
+        setPendingCommand({});
         m_devices.clear();
         setError({});
         applyState(std::nullopt);
@@ -88,6 +99,15 @@ void PlayerController::refresh()
             qInfo().noquote() << "Устройства:" << names.join(QStringLiteral(", "));
         }
         emit devicesChanged();
+        // Ждали устройство, и «своё» появилось — выполняем отложенную команду
+        // (она сама перенесёт музыку туда, поэтому автоперенос без звука уже не нужен).
+        if (m_pendingCommand && !preferredDeviceId().isEmpty()) {
+            m_autoTransferDone = true;
+            const auto command = m_pendingCommand;
+            setPendingCommand({});
+            command();
+            return;
+        }
         maybeTransferToPreferred();
     });
 }
@@ -137,7 +157,8 @@ void PlayerController::applyState(const std::optional<spotify::PlaybackState> &s
         m_progressTimer.start();
     else
         m_progressTimer.stop();
-    m_pollTimer.setInterval(isPlaying() ? kPollPlayingMs : kPollIdleMs);
+    m_pollTimer.setInterval(m_pendingCommand ? kPendingPollMs
+                                             : (isPlaying() ? kPollPlayingMs : kPollIdleMs));
 
     emit stateChanged();
     emit progressChanged();
@@ -193,6 +214,8 @@ void PlayerController::play()
     // Если какое-то устройство доступно, переносим воспроизведение на него с play = true:
     // Spotify продолжит с того места, где вы остановились.
     // Сначала — «своё» устройство (librespot), если оно есть; иначе — первое в списке.
+    if (!m_state && m_devices.isEmpty() && deferUntilDevice([this] { play(); }))
+        return;
     if (!m_state && !m_devices.isEmpty()) {
         const QString preferred = preferredDeviceId();
         transferTo(preferred.isEmpty() ? m_devices.first().id : preferred);
@@ -212,6 +235,8 @@ bool PlayerController::pickTargetDevice(QString *deviceId)
     if (m_state)
         return true;   // есть активное устройство — играем там
     if (m_devices.isEmpty()) {
+        if (!m_preferredDeviceName.isEmpty())
+            return false;   // «своё» устройство запускается — вызывающий отложит команду
         setError(QStringLiteral("Нет устройств Spotify Connect: подождите, пока запустится "
                                 "Spotify в фоне, или откройте Spotify на телефоне."));
         return false;
@@ -224,8 +249,10 @@ bool PlayerController::pickTargetDevice(QString *deviceId)
 void PlayerController::playContext(const QString &contextUri, const QString &trackUri)
 {
     QString deviceId;
-    if (!pickTargetDevice(&deviceId))
+    if (!pickTargetDevice(&deviceId)) {
+        deferUntilDevice([=, this] { playContext(contextUri, trackUri); });
         return;
+    }
     m_api.playContext(contextUri, trackUri, deviceId, this,
                       [this](const ApiError &e) { onCommandFinished(e); });
 }
@@ -233,8 +260,12 @@ void PlayerController::playContext(const QString &contextUri, const QString &tra
 void PlayerController::playTracks(const QStringList &uris, int index)
 {
     QString deviceId;
-    if (uris.isEmpty() || !pickTargetDevice(&deviceId))
+    if (uris.isEmpty())
         return;
+    if (!pickTargetDevice(&deviceId)) {
+        deferUntilDevice([=, this] { playTracks(uris, index); });
+        return;
+    }
     // Spotify принимает за раз ограниченный список: берём окно вокруг выбранного трека.
     constexpr int kWindow = 100;
     const int start = qBound(0, index - kWindow / 2, qMax(0, int(uris.size()) - kWindow));
@@ -309,6 +340,33 @@ void PlayerController::onCommandFinished(const ApiError &error)
     // Дважды: быстро (обычно Spotify уже успел) и через секунду — на случай, если не успел.
     refreshSoon();
     m_followUpTimer.start();
+}
+
+bool PlayerController::deferUntilDevice(std::function<void()> command)
+{
+    // Откладываем, только если «своё» устройство действительно ожидается (Spotify в фоне
+    // запускается). Иначе ждать нечего — пусть команда покажет обычную ошибку.
+    if (m_preferredDeviceName.isEmpty() || !m_devices.isEmpty())
+        return false;
+    setError({});
+    setPendingCommand(std::move(command));
+    return true;
+}
+
+void PlayerController::setPendingCommand(std::function<void()> command)
+{
+    const bool wasWaiting = bool(m_pendingCommand);
+    m_pendingCommand = std::move(command);
+    if (m_pendingCommand) {
+        m_pendingTimeout.start();                 // повторная команда продлевает ожидание
+        m_pollTimer.setInterval(kPendingPollMs);  // чаще спрашиваем — быстрее заметим устройство
+        refreshSoon();
+    } else {
+        m_pendingTimeout.stop();
+        m_pollTimer.setInterval(isPlaying() ? kPollPlayingMs : kPollIdleMs);
+    }
+    if (wasWaiting != bool(m_pendingCommand))
+        emit waitingForDeviceChanged();
 }
 
 void PlayerController::refreshSoon()
