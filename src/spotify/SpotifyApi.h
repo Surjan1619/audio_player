@@ -100,6 +100,9 @@ public:
     void previous(QObject *context, DoneCallback done);                // POST /me/player/previous
     void seek(int positionMs, QObject *context, DoneCallback done);    // PUT  /me/player/seek
     void setVolume(int percent, QObject *context, DoneCallback done);  // PUT  /me/player/volume
+    void setShuffle(bool on, QObject *context, DoneCallback done);     // PUT  /me/player/shuffle
+    // mode: "off", "context" (повторять плейлист/альбом) или "track" (повторять трек)
+    void setRepeat(const QString &mode, QObject *context, DoneCallback done);  // PUT /me/player/repeat
     // PUT /me/player — перенести воспроизведение на другое устройство Spotify Connect
     void transferPlayback(const QString &deviceId, bool play, QObject *context, DoneCallback done);
 

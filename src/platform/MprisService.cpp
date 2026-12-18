@@ -104,6 +104,8 @@ void MprisService::notifyChanged()
         { QStringLiteral("PlaybackStatus"), playbackStatus() },
         { QStringLiteral("Metadata"), metadata() },
         { QStringLiteral("Volume"), volume() },
+        { QStringLiteral("Shuffle"), m_player.shuffle() },
+        { QStringLiteral("LoopStatus"), loopStatus() },
     };
     QVariantMap changed;
     for (auto it = current.cbegin(); it != current.cend(); ++it) {
@@ -161,6 +163,14 @@ qlonglong MprisService::positionUs() const
     return qlonglong(m_player.progressMs()) * 1000;
 }
 
+QString MprisService::loopStatus() const
+{
+    const QString mode = m_player.repeatMode();
+    return mode == QLatin1String("track")     ? QStringLiteral("Track")
+           : mode == QLatin1String("context") ? QStringLiteral("Playlist")
+                                              : QStringLiteral("None");
+}
+
 double MprisService::volume() const
 {
     const int v = m_player.volume();
@@ -188,6 +198,16 @@ MprisPlayerAdaptor::MprisPlayerAdaptor(MprisService *service)
 void MprisPlayerAdaptor::setVolume(double value)
 {
     m_service->player().setVolume(qRound(qBound(0.0, value, 1.0) * 100));
+}
+
+bool MprisPlayerAdaptor::shuffle() const { return m_service->player().shuffle(); }
+void MprisPlayerAdaptor::setShuffle(bool on) { m_service->player().setShuffle(on); }
+
+void MprisPlayerAdaptor::setLoopStatus(const QString &status)
+{
+    m_service->player().setRepeatMode(status == QLatin1String("Track")      ? QStringLiteral("track")
+                                      : status == QLatin1String("Playlist") ? QStringLiteral("context")
+                                                                            : QStringLiteral("off"));
 }
 
 void MprisPlayerAdaptor::Next() { m_service->player().next(); }

@@ -40,7 +40,9 @@ class PlayerController : public QObject
     Q_PROPERTY(QUrl coverUrl READ coverUrl NOTIFY stateChanged)
     Q_PROPERTY(int durationMs READ durationMs NOTIFY stateChanged)
     Q_PROPERTY(QString deviceName READ deviceName NOTIFY stateChanged)
-    Q_PROPERTY(int volume READ volume NOTIFY stateChanged)   // -1 = устройство не даёт менять громкость
+    Q_PROPERTY(int volume READ volume NOTIFY stateChanged)
+    Q_PROPERTY(bool shuffle READ shuffle NOTIFY stateChanged)
+    Q_PROPERTY(QString repeatMode READ repeatMode NOTIFY stateChanged)   // "off", "context", "track"   // -1 = устройство не даёт менять громкость
     // Прогресс меняется несколько раз в секунду — отдельный сигнал, чтобы не перерисовывать всё.
     Q_PROPERTY(int progressMs READ progressMs NOTIFY progressChanged)
     // Список устройств для QML: [{id, name, type, isActive}, …]
@@ -66,6 +68,11 @@ public:
     {
         return (m_state && m_state->device.supportsVolume) ? m_state->device.volumePercent : -1;
     }
+    bool shuffle() const { return m_state && m_state->shuffle; }
+    QString repeatMode() const
+    {
+        return (m_state && !m_state->repeat.isEmpty()) ? m_state->repeat : QStringLiteral("off");
+    }
     int progressMs() const;
     QVariantList devices() const;
     QString errorString() const { return m_errorString; }
@@ -88,6 +95,13 @@ public:
     Q_INVOKABLE void seek(int positionMs);
     Q_INVOKABLE void setVolume(int percent);
     Q_INVOKABLE void transferTo(const QString &deviceId);
+    Q_INVOKABLE void setShuffle(bool on);
+    Q_INVOKABLE void toggleShuffle() { setShuffle(!shuffle()); }
+    Q_INVOKABLE void setRepeatMode(const QString &mode);
+    // Повтор по кругу, как в Spotify: выкл → плейлист → трек → выкл.
+    Q_INVOKABLE void cycleRepeat();
+    Q_INVOKABLE void seekBy(int deltaMs);   // перемотка относительно текущего места (←/→)
+    Q_INVOKABLE void changeVolumeBy(int delta);
     // Играть плейлист (contextUri = "spotify:playlist:…") с трека trackUri.
     Q_INVOKABLE void playContext(const QString &contextUri, const QString &trackUri);
     // Играть список треков с позиции index (для «Любимых треков»).

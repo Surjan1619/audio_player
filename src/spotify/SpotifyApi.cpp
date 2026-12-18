@@ -213,6 +213,17 @@ void SpotifyApi::seek(int positionMs, QObject *context, DoneCallback done)
             context, onlyError(std::move(done)));
 }
 
+void SpotifyApi::setShuffle(bool on, QObject *context, DoneCallback done)
+{
+    request("PUT", QStringLiteral("/me/player/shuffle?state=%1").arg(on ? "true" : "false"), {},
+            context, onlyError(std::move(done)));
+}
+
+void SpotifyApi::setRepeat(const QString &mode, QObject *context, DoneCallback done)
+{
+    request("PUT", "/me/player/repeat?state=" + mode, {}, context, onlyError(std::move(done)));
+}
+
 void SpotifyApi::setVolume(int percent, QObject *context, DoneCallback done)
 {
     request("PUT", QStringLiteral("/me/player/volume?volume_percent=%1").arg(qBound(0, percent, 100)),

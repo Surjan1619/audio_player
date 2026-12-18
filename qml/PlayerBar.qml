@@ -77,16 +77,37 @@ Rectangle {
             Row {
                 Layout.alignment: Qt.AlignHCenter
                 spacing: 14
-                IconButton { iconName: "previous"; anchors.verticalCenter: parent.verticalCenter; tip: "Предыдущий"; onClicked: bar.player.previous() }
+                IconButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: "shuffle"
+                    iconSize: 18
+                    active: bar.player.shuffle
+                    enabled: bar.player.hasPlayback
+                    tip: bar.player.shuffle ? "Перемешивание включено (Ctrl+S)" : "Перемешать (Ctrl+S)"
+                    onClicked: bar.player.toggleShuffle()
+                    ActiveDot { visible: bar.player.shuffle }
+                }
+                IconButton { iconName: "previous"; anchors.verticalCenter: parent.verticalCenter; tip: "Предыдущий (Ctrl+←)"; onClicked: bar.player.previous() }
                 IconButton {
                     iconName: bar.player.isPlaying ? "pause" : "play"
                     accent: true
                     size: 40
                     iconSize: 22
-                    tip: bar.player.isPlaying ? "Пауза" : "Играть"
+                    tip: (bar.player.isPlaying ? "Пауза" : "Играть") + " (пробел)"
                     onClicked: bar.player.togglePlay()
                 }
-                IconButton { iconName: "next"; anchors.verticalCenter: parent.verticalCenter; tip: "Следующий"; onClicked: bar.player.next() }
+                IconButton { iconName: "next"; anchors.verticalCenter: parent.verticalCenter; tip: "Следующий (Ctrl+→)"; onClicked: bar.player.next() }
+                IconButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    iconName: bar.player.repeatMode === "track" ? "repeatOne" : "repeat"
+                    iconSize: 18
+                    active: bar.player.repeatMode !== "off"
+                    enabled: bar.player.hasPlayback
+                    tip: ({ off: "Повтор выключен", context: "Повторять плейлист", track: "Повторять трек" })[bar.player.repeatMode]
+                         + " (Ctrl+R)"
+                    onClicked: bar.player.cycleRepeat()
+                    ActiveDot { visible: bar.player.repeatMode !== "off" }
+                }
             }
 
             RowLayout {
@@ -265,5 +286,16 @@ Rectangle {
                 }
             }
         }
+    }
+
+    // Точка под включённой кнопкой (перемешивание / повтор) — как индикатор «включено».
+    component ActiveDot: Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: -2
+        width: 4
+        height: 4
+        radius: 2
+        color: Theme.accent
     }
 }

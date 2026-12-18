@@ -36,6 +36,7 @@ public:
     qlonglong positionUs() const;
     double volume() const;
     QDBusObjectPath trackId() const;
+    QString loopStatus() const;   // "None", "Track", "Playlist"
 
 signals:
     void raiseRequested();
@@ -95,6 +96,8 @@ class MprisPlayerAdaptor : public QDBusAbstractAdaptor
     Q_PROPERTY(QVariantMap Metadata READ metadata)
     Q_PROPERTY(double Volume READ volume WRITE setVolume)
     Q_PROPERTY(qlonglong Position READ position)
+    Q_PROPERTY(bool Shuffle READ shuffle WRITE setShuffle)
+    Q_PROPERTY(QString LoopStatus READ loopStatus WRITE setLoopStatus)
     Q_PROPERTY(double MinimumRate READ rate)
     Q_PROPERTY(double MaximumRate READ rate)
     Q_PROPERTY(bool CanGoNext READ canControl)
@@ -115,6 +118,10 @@ public:
     void setVolume(double value);
     qlonglong position() const { return m_service->positionUs(); }
     bool canControl() const { return true; }
+    bool shuffle() const;
+    void setShuffle(bool on);
+    QString loopStatus() const { return m_service->loopStatus(); }
+    void setLoopStatus(const QString &status);
 
 public slots:
     void Next();

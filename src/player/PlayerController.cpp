@@ -317,6 +317,45 @@ void PlayerController::setVolume(int percent)
     m_api.setVolume(percent, this, [this](const ApiError &e) { onCommandFinished(e); });
 }
 
+void PlayerController::setShuffle(bool on)
+{
+    if (!m_state)
+        return;   // нечего перемешивать — нигде не играет
+    m_state->shuffle = on;   // оптимистично
+    emit stateChanged();
+    m_api.setShuffle(on, this, [this](const ApiError &e) { onCommandFinished(e); });
+}
+
+void PlayerController::setRepeatMode(const QString &mode)
+{
+    if (!m_state)
+        return;
+    m_state->repeat = mode;
+    emit stateChanged();
+    m_api.setRepeat(mode, this, [this](const ApiError &e) { onCommandFinished(e); });
+}
+
+void PlayerController::cycleRepeat()
+{
+    const QString mode = repeatMode();
+    setRepeatMode(mode == QLatin1String("off")       ? QStringLiteral("context")
+                  : mode == QLatin1String("context") ? QStringLiteral("track")
+                                                     : QStringLiteral("off"));
+}
+
+void PlayerController::seekBy(int deltaMs)
+{
+    if (!m_state || durationMs() <= 0)
+        return;
+    seek(qBound(0, progressMs() + deltaMs, durationMs() - 1000));
+}
+
+void PlayerController::changeVolumeBy(int delta)
+{
+    if (volume() >= 0)
+        setVolume(volume() + delta);
+}
+
 void PlayerController::transferTo(const QString &deviceId)
 {
     m_api.transferPlayback(deviceId, /*play=*/true, this,

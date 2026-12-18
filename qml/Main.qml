@@ -82,6 +82,32 @@ ApplicationWindow {
         stack.replace(null, playlistPage)
     }
 
+    // ---------- Горячие клавиши (работают, пока окно активно) ----------
+    // Пробел не перехватывается, когда курсор в поле ввода: поле само забирает печатные клавиши.
+    component Hotkey: Shortcut {
+        enabled: root.loggedIn
+        context: Qt.WindowShortcut
+    }
+    Hotkey { sequence: "Space"; onActivated: root.player.togglePlay() }
+    Hotkey { sequence: "Ctrl+Right"; onActivated: root.player.next() }
+    Hotkey { sequence: "Ctrl+Left"; onActivated: root.player.previous() }
+    Hotkey { sequence: "Shift+Right"; onActivated: root.player.seekBy(10000) }   // +10 секунд
+    Hotkey { sequence: "Shift+Left"; onActivated: root.player.seekBy(-10000) }
+    Hotkey { sequence: "Ctrl+Up"; onActivated: root.player.changeVolumeBy(5) }
+    Hotkey { sequence: "Ctrl+Down"; onActivated: root.player.changeVolumeBy(-5) }
+    Hotkey { sequence: "Ctrl+S"; onActivated: root.player.toggleShuffle() }
+    Hotkey { sequence: "Ctrl+R"; onActivated: root.player.cycleRepeat() }
+    Hotkey {
+        sequence: StandardKey.Find   // Ctrl+F
+        onActivated: {
+            root.navigate("search")
+            // Страница поиска могла уже быть открыта — тогда просто вернуть фокус в поле.
+            const searchView = stack.currentItem as SearchPage
+            if (searchView)
+                searchView.focusField()
+        }
+    }
+
     // Вышли из аккаунта — при следующем входе начнём с «Главной».
     onLoggedInChanged: if (!loggedIn) { page = "home"; playlistRow = -1; stack.replace(null, homePage) }
 
