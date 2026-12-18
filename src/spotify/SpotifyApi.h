@@ -71,6 +71,16 @@ public:
     void getSavedTracks(const QString &nextUrl, QObject *context,
                         Callback<spotify::Page<spotify::Track>> done);
 
+    // GET /albums/{id}/tracks — треки альбома (album нужен, чтобы подставить обложку в треки)
+    void getAlbumTracks(const spotify::Album &album, const QString &nextUrl, QObject *context,
+                        Callback<spotify::Page<spotify::Track>> done);
+
+    // GET /search — поиск треков, исполнителей, альбомов и плейлистов сразу.
+    // limit — сколько штук каждого типа (для приложений в режиме разработки Spotify
+    // разрешает не больше 10).
+    void search(const QString &query, int limit, QObject *context,
+                Callback<spotify::SearchResults> done);
+
     // --- Команды воспроизведения (нужен Premium) ---
     // Ответ на команду — только «получилось или нет», поэтому callback принимает одну ошибку.
     // Частые ошибки: 404 «No active device» (нигде не открыт Spotify),

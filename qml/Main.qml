@@ -27,6 +27,7 @@ ApplicationWindow {
     required property SpotifyAuth auth
     required property PlayerController player
     required property LibraryController library
+    required property SearchController search
     required property LibrespotProcess librespot
     required property SpotifyClientProcess spotifyClient
     required property TopBarController topBar
@@ -68,6 +69,12 @@ ApplicationWindow {
         playlistRow = row
         stack.replace(null, playlistPage)
     }
+    // Альбом или плейлист из поиска уже загружается в library — просто показать страницу.
+    function showCollection() {
+        page = "playlist"
+        playlistRow = -1
+        stack.replace(null, playlistPage)
+    }
     function openLiked() {
         library.openLikedSongs()
         page = "liked"
@@ -84,8 +91,8 @@ ApplicationWindow {
     Component { id: libraryPage; LibraryPage { player: root.player; library: root.library
                                                onOpenPlaylist: (row) => root.openPlaylist(row) } }
     Component { id: playlistPage; PlaylistPage { player: root.player; library: root.library } }
-    Component { id: searchPage; PlaceholderPage { iconName: "search"; title: "Поиск"
-                                                  subtitle: "Появится на этапе 9: треки, альбомы, исполнители" } }
+    Component { id: searchPage; SearchPage { player: root.player; search: root.search
+                                             onOpenCollection: root.showCollection() } }
     Component { id: statusPage; StatusPage { auth: root.auth; librespot: root.librespot
                                              spotifyClient: root.spotifyClient
                                              keyringAvailable: root.keyringAvailable

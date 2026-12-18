@@ -21,6 +21,8 @@ namespace spotify {
 struct Artist {
     QString id;
     QString name;
+    QString uri;      // "spotify:artist:…" — можно играть как контекст (популярные треки)
+    QUrl imageUrl;    // фото есть только в полных объектах (поиск), в треках — пусто
 
     static Artist fromJson(const QJsonObject &obj);
 };
@@ -29,6 +31,12 @@ struct Album {
     QString id;
     QString name;
     QUrl imageUrl;   // самая большая обложка (Spotify отдаёт список от большой к маленькой)
+    QString uri;
+    QList<Artist> artists;
+    QString releaseDate;   // "2001", "2001-11" или "2001-11-26" — точность бывает разной
+    int totalTracks = 0;
+
+    QString artistNames() const;
 
     static Album fromJson(const QJsonObject &obj);
 };
@@ -75,6 +83,20 @@ Page<Playlist> playlistPageFromJson(const QJsonObject &response);
 // Каждый элемент — обёртка {"added_at": …, "item"|"track": {сам трек}}.
 // Подкасты и удалённые треки (null) пропускаем.
 Page<Track> trackPageFromJson(const QJsonObject &response);
+
+// Ответ GET /albums/{id}/tracks: треки идут без обёртки и без поля "album" (альбом и так
+// известен), поэтому альбом подставляем сами — для обложки и подписи в списке.
+Page<Track> albumTrackPageFromJson(const QJsonObject &response, const Album &album);
+
+// Результаты поиска GET /search?type=track,artist,album,playlist
+struct SearchResults {
+    QList<Track> tracks;
+    QList<Artist> artists;
+    QList<Album> albums;
+    QList<Playlist> playlists;
+
+    static SearchResults fromJson(const QJsonObject &response);
+};
 
 // Устройство Spotify Connect: телефон, компьютер, колонка, librespot…
 struct Device {

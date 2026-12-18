@@ -86,36 +86,67 @@ void LibraryController::startTracks()
 
 void LibraryController::openPlaylist(int row)
 {
-    const spotify::Playlist *p = m_playlists.at(row);
-    if (!p)
-        return;
-    m_currentIsLiked = false;
-    m_currentTitle = p->name;
-    m_currentSubtitle = (p->ownerName.isEmpty() ? QString() : p->ownerName + QStringLiteral(" · "))
-                        + trackCountText(p->trackCount);
-    m_currentImageUrl = p->imageUrl;
-    m_currentUri = p->uri;
-    m_currentTotal = p->trackCount;
+    if (const spotify::Playlist *p = m_playlists.at(row))
+        openPlaylistItem(*p);
+}
+
+void LibraryController::openPlaylistItem(const spotify::Playlist &p)
+{
+    m_source = Source::Playlist;
+    m_sourcePlaylistId = p.id;
+    m_currentTitle = p.name;
+    m_currentSubtitle = (p.ownerName.isEmpty() ? QString() : p.ownerName + QStringLiteral(" · "))
+                        + trackCountText(p.trackCount);
+    m_currentImageUrl = p.imageUrl;
+    m_currentUri = p.uri;
+    m_currentTotal = p.trackCount;
     startTracks();
-    loadTrackPage(p->id, {}, ++m_tracksGeneration, kMaxTrackPages);
+    loadTrackPage({}, ++m_tracksGeneration, kMaxTrackPages);
+}
+
+void LibraryController::openAlbum(const spotify::Album &album)
+{
+    m_source = Source::Album;
+    m_sourceAlbum = album;
+    m_currentTitle = album.name;
+    QStringList parts{ album.artistNames() };
+    if (!album.releaseDate.isEmpty())
+        parts << album.releaseDate.left(4);   // только год
+    if (album.totalTracks > 0)
+        parts << trackCountText(album.totalTracks);
+    m_currentSubtitle = parts.join(QStringLiteral(" · "));
+    m_currentImageUrl = album.imageUrl;
+    m_currentUri = album.uri;   // альбом — тоже контекст: дальше Spotify пойдёт по нему
+    m_currentTotal = album.totalTracks;
+    startTracks();
+    loadTrackPage({}, ++m_tracksGeneration, kMaxTrackPages);
 }
 
 void LibraryController::openLikedSongs()
 {
-    m_currentIsLiked = true;
+    m_source = Source::Liked;
     m_currentTitle = QStringLiteral("Любимые треки");
     m_currentSubtitle = QStringLiteral("Треки, которые вы отметили ♥");
     m_currentImageUrl.clear();
     m_currentUri.clear();   // у «Любимых» нет context_uri — играем списком треков
     m_currentTotal = 0;
     startTracks();
-    loadTrackPage({}, {}, ++m_tracksGeneration, kMaxTrackPages * 2);   // страницы по 50
+    loadTrackPage({}, ++m_tracksGeneration, kMaxTrackPages * 2);   // страницы по 50
 }
 
-void LibraryController::loadTrackPage(const QString &playlistId, const QString &nextUrl,
-                                      int generation, int pagesLeft)
+QString LibraryController::currentKind() const
 {
-    auto handle = [this, playlistId, generation, pagesLeft](
+    switch (m_source) {
+    case Source::Liked: return QStringLiteral("liked");
+    case Source::Album: return QStringLiteral("album");
+    case Source::Playlist: break;
+    }
+    return QStringLiteral("playlist");
+}
+
+void LibraryController::loadTrackPage(const QString &nextUrl, int generation, int pagesLeft)
+{
+    auto handle = [this, generation, pagesLeft](
                       const spotify::Page<spotify::Track> &page, const spotify::ApiError &error) {
         if (generation != m_tracksGeneration)
             return;
@@ -125,7 +156,7 @@ void LibraryController::loadTrackPage(const QString &playlistId, const QString &
                                           "плейлистами, которые составил сам Spotify.")
                          : QStringLiteral("Не удалось загрузить треки: ") + describe(error));
         } else {
-            if (m_tracks.rowCount() == 0 && m_currentIsLiked) {
+            if (m_tracks.rowCount() == 0 && m_source == Source::Liked) {
                 // Для «Любимых» общее число узнаём только из ответа.
                 m_currentTotal = page.total;
                 m_currentSubtitle = trackCountText(page.total);
@@ -133,7 +164,7 @@ void LibraryController::loadTrackPage(const QString &playlistId, const QString &
             }
             m_tracks.append(page.items);
             if (!page.next.isEmpty() && pagesLeft > 1) {
-                loadTrackPage(playlistId, page.next, generation, pagesLeft - 1);
+                loadTrackPage(page.next, generation, pagesLeft - 1);
                 return;
             }
         }
@@ -141,10 +172,11 @@ void LibraryController::loadTrackPage(const QString &playlistId, const QString &
         emit loadingChanged();
     };
 
-    if (playlistId.isEmpty())
-        m_api.getSavedTracks(nextUrl, this, handle);
-    else
-        m_api.getPlaylistTracks(playlistId, nextUrl, this, handle);
+    switch (m_source) {
+    case Source::Liked: m_api.getSavedTracks(nextUrl, this, handle); break;
+    case Source::Album: m_api.getAlbumTracks(m_sourceAlbum, nextUrl, this, handle); break;
+    case Source::Playlist: m_api.getPlaylistTracks(m_sourcePlaylistId, nextUrl, this, handle); break;
+    }
 }
 
 void LibraryController::playRow(int row)

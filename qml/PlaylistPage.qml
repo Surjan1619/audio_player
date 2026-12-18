@@ -10,7 +10,8 @@ Item {
     required property PlayerController player
     required property LibraryController library
 
-    readonly property bool wide: width > 760   // на узком окне прячем колонку «Альбом»
+    // Колонка «Альбом»: прячем на узком окне и на странице самого альбома (там она одинаковая).
+    readonly property bool wide: width > 760 && page.library.currentKind !== "album"
     readonly property color mood: page.library.currentIsLiked ? Theme.accent
                                                               : Theme.moodColor(page.library.currentTitle)
 
@@ -73,7 +74,7 @@ Item {
                     Layout.alignment: Qt.AlignBottom
                     spacing: 6
                     Text {
-                        text: page.library.currentIsLiked ? "КОЛЛЕКЦИЯ" : "ПЛЕЙЛИСТ"
+                        text: ({ liked: "КОЛЛЕКЦИЯ", album: "АЛЬБОМ" })[page.library.currentKind] ?? "ПЛЕЙЛИСТ"
                         color: Theme.textDim
                         font.pixelSize: 11
                         font.letterSpacing: 1.5

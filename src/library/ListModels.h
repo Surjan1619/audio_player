@@ -72,3 +72,38 @@ signals:
 private:
     QList<spotify::Track> m_items;
 };
+
+// Универсальная «карточка» для поиска: альбом, исполнитель или плейлист.
+// Модель только показывает данные; что делать по клику, решает SearchController по номеру строки.
+struct Card {
+    QString id;
+    QString uri;
+    QString name;
+    QString subtitle;   // «Исполнитель · 2001», «Исполнитель», «Автор · 42 тр.»
+    QUrl imageUrl;
+};
+
+class CardListModel : public QAbstractListModel
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Создаётся в C++")
+    Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
+
+public:
+    enum Role { IdRole = Qt::UserRole + 1, UriRole, NameRole, SubtitleRole, ImageUrlRole };
+
+    using QAbstractListModel::QAbstractListModel;
+
+    int rowCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    void setItems(const QList<Card> &items);   // заменить всё содержимое разом
+
+signals:
+    void countChanged();
+
+private:
+    QList<Card> m_items;
+};

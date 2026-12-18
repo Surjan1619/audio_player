@@ -9,6 +9,7 @@
 #include "spotify/Models.h"
 
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QTest>
 
@@ -126,6 +127,42 @@ private slots:
         const QJsonObject newStyle{ { "name", "B" }, { "items", QJsonObject{ { "total", 7 } } } };
         QCOMPARE(Playlist::fromJson(oldStyle).trackCount, 12);
         QCOMPARE(Playlist::fromJson(newStyle).trackCount, 7);
+    }
+
+    // Поиск: четыре раздела, null пропускаются, у альбома — исполнители, дата и число треков.
+    void searchResults()
+    {
+        const SearchResults r = SearchResults::fromJson(loadJson("search.json"));
+        QCOMPARE(r.tracks.size(), 1);
+        QCOMPARE(r.tracks[0].name, QStringLiteral("Chop Suey!"));
+        QCOMPARE(r.tracks[0].album.uri, QStringLiteral("spotify:album:al1"));
+        QCOMPARE(r.artists.size(), 1);
+        QCOMPARE(r.artists[0].uri, QStringLiteral("spotify:artist:a1"));
+        QCOMPARE(r.artists[0].imageUrl, QUrl("https://i.scdn.co/image/artist"));
+        QCOMPARE(r.albums.size(), 1);
+        QCOMPARE(r.albums[0].artistNames(), QStringLiteral("System Of A Down, Guest"));
+        QCOMPARE(r.albums[0].releaseDate, QStringLiteral("2001-09-04"));
+        QCOMPARE(r.albums[0].totalTracks, 14);
+        QCOMPARE(r.playlists.size(), 1);
+        QCOMPARE(r.playlists[0].trackCount, 50);
+    }
+
+    // Треки альбома приходят без поля "album" — подставляется переданный альбом.
+    void albumTracksGetAlbum()
+    {
+        Album album;
+        album.name = QStringLiteral("Toxicity");
+        album.imageUrl = QUrl("https://i.scdn.co/image/big");
+        const QJsonObject response{
+            { "next", QJsonValue::Null },
+            { "total", 1 },
+            { "items", QJsonArray{ QJsonObject{ { "id", "t1" }, { "name", "Prison Song" } } } },
+        };
+        const Page<Track> page = albumTrackPageFromJson(response, album);
+        QCOMPARE(page.items.size(), 1);
+        QCOMPARE(page.items[0].album.name, QStringLiteral("Toxicity"));
+        QCOMPARE(page.items[0].album.imageUrl, album.imageUrl);
+        QVERIFY(page.next.isEmpty());
     }
 
     void emptyJsonDoesNotCrash()

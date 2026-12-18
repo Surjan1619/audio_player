@@ -120,6 +120,33 @@ void SpotifyApi::getSavedTracks(const QString &nextUrl, QObject *context,
             context, pageParser<spotify::Track>(std::move(done), spotify::trackPageFromJson));
 }
 
+void SpotifyApi::getAlbumTracks(const spotify::Album &album, const QString &nextUrl,
+                                QObject *context, Callback<spotify::Page<spotify::Track>> done)
+{
+    const QString path = nextUrl.isEmpty()
+        ? "/albums/" + QString::fromLatin1(QUrl::toPercentEncoding(album.id)) + "/tracks?limit=50"
+        : nextUrl;
+    request("GET", path, {}, context,
+            pageParser<spotify::Track>(std::move(done), [album](const QJsonObject &obj) {
+                return spotify::albumTrackPageFromJson(obj, album);
+            }));
+}
+
+void SpotifyApi::search(const QString &query, int limit, QObject *context,
+                        Callback<spotify::SearchResults> done)
+{
+    // Текст запроса кодируем: пробелы, кириллица и «&» иначе сломали бы адрес.
+    const QString path = QStringLiteral("/search?type=track,artist,album,playlist&limit=%1&q=%2")
+                             .arg(limit)
+                             .arg(QString::fromLatin1(QUrl::toPercentEncoding(query)));
+    request("GET", path, {}, context,
+            [done = std::move(done)](const QByteArray &body, const ApiError &error) {
+                done(error.isError() ? spotify::SearchResults{}
+                                     : spotify::SearchResults::fromJson(jsonObject(body)),
+                     error);
+            });
+}
+
 // --- Команды воспроизведения ---
 // Все устроены одинаково: запрос без полезного ответа, в callback отдаём только ошибку.
 

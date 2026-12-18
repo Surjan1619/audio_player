@@ -17,12 +17,30 @@ QUrl firstImage(const QJsonObject &obj)
 
 Artist Artist::fromJson(const QJsonObject &obj)
 {
-    return { obj.value("id").toString(), obj.value("name").toString() };
+    return { obj.value("id").toString(), obj.value("name").toString(),
+             obj.value("uri").toString(), firstImage(obj) };
 }
 
 Album Album::fromJson(const QJsonObject &obj)
 {
-    return { obj.value("id").toString(), obj.value("name").toString(), firstImage(obj) };
+    Album a;
+    a.id = obj.value("id").toString();
+    a.name = obj.value("name").toString();
+    a.imageUrl = firstImage(obj);
+    a.uri = obj.value("uri").toString();
+    a.releaseDate = obj.value("release_date").toString();
+    a.totalTracks = obj.value("total_tracks").toInt();
+    for (const QJsonValue &artist : obj.value("artists").toArray())
+        a.artists.append(Artist::fromJson(artist.toObject()));
+    return a;
+}
+
+QString Album::artistNames() const
+{
+    QStringList names;
+    for (const Artist &a : artists)
+        names.append(a.name);
+    return names.join(QStringLiteral(", "));
 }
 
 Track Track::fromJson(const QJsonObject &obj)
@@ -93,6 +111,42 @@ Page<Track> trackPageFromJson(const QJsonObject &response)
         page.items.append(Track::fromJson(obj));
     }
     return page;
+}
+
+Page<Track> albumTrackPageFromJson(const QJsonObject &response, const Album &album)
+{
+    Page<Track> page;
+    page.next = response.value("next").toString();
+    page.total = response.value("total").toInt();
+    for (const QJsonValue &v : response.value("items").toArray()) {
+        if (!v.isObject())
+            continue;
+        Track t = Track::fromJson(v.toObject());
+        t.album = album;
+        page.items.append(t);
+    }
+    return page;
+}
+
+SearchResults SearchResults::fromJson(const QJsonObject &response)
+{
+    // Каждый тип — отдельная «страница»: {"tracks": {"items": […]}, "artists": {…}, …}.
+    // В списках бывают null (недоступные элементы) — их пропускаем.
+    const auto items = [&](const char *key) { return response.value(key).toObject().value("items").toArray(); };
+    SearchResults r;
+    for (const QJsonValue &v : items("tracks"))
+        if (v.isObject())
+            r.tracks.append(Track::fromJson(v.toObject()));
+    for (const QJsonValue &v : items("artists"))
+        if (v.isObject())
+            r.artists.append(Artist::fromJson(v.toObject()));
+    for (const QJsonValue &v : items("albums"))
+        if (v.isObject())
+            r.albums.append(Album::fromJson(v.toObject()));
+    for (const QJsonValue &v : items("playlists"))
+        if (v.isObject())
+            r.playlists.append(Playlist::fromJson(v.toObject()));
+    return r;
 }
 
 Device Device::fromJson(const QJsonObject &obj)

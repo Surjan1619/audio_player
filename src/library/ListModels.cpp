@@ -115,3 +115,39 @@ QStringList TrackListModel::uris() const
         result.append(t.uri);
     return result;
 }
+
+// ---------- CardListModel ----------
+
+int CardListModel::rowCount(const QModelIndex &parent) const
+{
+    return parent.isValid() ? 0 : int(m_items.size());
+}
+
+QVariant CardListModel::data(const QModelIndex &index, int role) const
+{
+    if (index.row() < 0 || index.row() >= m_items.size())
+        return {};
+    const Card &c = m_items[index.row()];
+    switch (role) {
+    case IdRole: return c.id;
+    case UriRole: return c.uri;
+    case NameRole: return c.name;
+    case SubtitleRole: return c.subtitle;
+    case ImageUrlRole: return c.imageUrl;
+    }
+    return {};
+}
+
+QHash<int, QByteArray> CardListModel::roleNames() const
+{
+    return { { IdRole, "itemId" }, { UriRole, "uri" }, { NameRole, "name" },
+             { SubtitleRole, "subtitle" }, { ImageUrlRole, "imageUrl" } };
+}
+
+void CardListModel::setItems(const QList<Card> &items)
+{
+    beginResetModel();
+    m_items = items;
+    endResetModel();
+    emit countChanged();
+}

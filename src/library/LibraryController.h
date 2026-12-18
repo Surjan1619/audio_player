@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ListModels.h"
+#include "spotify/Models.h"
 
 #include <QObject>
 #include <QUrl>
@@ -34,6 +35,8 @@ class LibraryController : public QObject
     // Открытый сейчас список треков (плейлист или «Любимые треки»)
     Q_PROPERTY(bool hasCurrent READ hasCurrent NOTIFY currentChanged)
     Q_PROPERTY(bool currentIsLiked READ currentIsLiked NOTIFY currentChanged)
+    // Что открыто: "playlist", "liked" или "album" — для подписи в шапке.
+    Q_PROPERTY(QString currentKind READ currentKind NOTIFY currentChanged)
     Q_PROPERTY(QString currentTitle READ currentTitle NOTIFY currentChanged)
     Q_PROPERTY(QString currentSubtitle READ currentSubtitle NOTIFY currentChanged)
     Q_PROPERTY(QUrl currentImageUrl READ currentImageUrl NOTIFY currentChanged)
@@ -51,7 +54,8 @@ public:
     QString errorString() const { return m_errorString; }
 
     bool hasCurrent() const { return m_hasCurrent; }
-    bool currentIsLiked() const { return m_currentIsLiked; }
+    bool currentIsLiked() const { return m_source == Source::Liked; }
+    QString currentKind() const;
     QString currentTitle() const { return m_currentTitle; }
     QString currentSubtitle() const { return m_currentSubtitle; }
     QUrl currentImageUrl() const { return m_currentImageUrl; }
@@ -63,6 +67,10 @@ public:
     Q_INVOKABLE void openLikedSongs();
     Q_INVOKABLE void playRow(int row);        // играть открытый список с трека row
 
+    // Открыть плейлист или альбом, найденный поиском (их нет в модели playlists).
+    void openPlaylistItem(const spotify::Playlist &playlist);
+    void openAlbum(const spotify::Album &album);
+
 signals:
     void loadingChanged();
     void errorStringChanged();
@@ -70,8 +78,7 @@ signals:
 
 private:
     void loadPlaylistPage(const QString &nextUrl, int generation, int pagesLeft);
-    void loadTrackPage(const QString &playlistId, const QString &nextUrl, int generation,
-                       int pagesLeft);
+    void loadTrackPage(const QString &nextUrl, int generation, int pagesLeft);
     void startTracks();   // общая подготовка перед загрузкой нового списка треков
     void setError(const QString &message);
     static QString describe(const spotify::ApiError &error);
@@ -91,8 +98,13 @@ private:
     int m_playlistsGeneration = 0;
     int m_tracksGeneration = 0;
 
+    // Откуда треки открытого списка.
+    enum class Source { Playlist, Liked, Album };
+    Source m_source = Source::Playlist;
+    QString m_sourcePlaylistId;
+    spotify::Album m_sourceAlbum;
+
     bool m_hasCurrent = false;
-    bool m_currentIsLiked = false;
     QString m_currentTitle;
     QString m_currentSubtitle;
     QUrl m_currentImageUrl;

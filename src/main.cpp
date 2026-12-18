@@ -14,6 +14,7 @@
 #include "core/UnixSignals.h"
 #include "core/TokenStore.h"
 #include "library/LibraryController.h"
+#include "library/SearchController.h"
 #include "player/LibrespotProcess.h"
 #include "player/PlayerController.h"
 #include "platform/MprisService.h"
@@ -196,6 +197,7 @@ int main(int argc, char *argv[])
 
     // Библиотека: плейлисты, «Любимые треки», треки открытого плейлиста (этап 6).
     LibraryController library(api, auth, player);
+    SearchController search(api, auth, player, library);   // страница «Поиск»
     CachingNetworkFactory coverCache;
     TopBarController topBar;   // панель-«остров» вверху экрана
 
@@ -221,6 +223,7 @@ int main(int argc, char *argv[])
         { "auth", QVariant::fromValue(&auth) },
         { "player", QVariant::fromValue(&player) },
         { "library", QVariant::fromValue(&library) },
+        { "search", QVariant::fromValue(&search) },
         { "topBar", QVariant::fromValue(&topBar) },
         { "librespot", QVariant::fromValue(&librespot) },
         { "spotifyClient", QVariant::fromValue(&spotifyClient) },
@@ -281,7 +284,20 @@ int main(int argc, char *argv[])
         const QString file = parser.value(screenshotOption);
         const QString page = parser.value(screenshotPageOption);
         // Через 4 с (вход и плейлисты загрузились) открываем страницу, через 10 с — снимок.
-        QTimer::singleShot(4000, window, [window, page] {
+        QTimer::singleShot(4000, window, [window, page, &search] {
+            // search:<запрос> — страница поиска с результатами;
+            // search-album:<запрос> — то же, а через 3 с открыть первый найденный альбом.
+            if (page.startsWith(QLatin1String("search"))) {
+                QMetaObject::invokeMethod(window, "navigate", Q_ARG(QVariant, QStringLiteral("search")));
+                search.setQuery(page.section(QLatin1Char(':'), 1));
+                search.searchNow();
+                if (page.startsWith(QLatin1String("search-album")))
+                    QTimer::singleShot(3000, window, [window, &search] {
+                        search.openAlbum(0);
+                        QMetaObject::invokeMethod(window, "showCollection");
+                    });
+                return;
+            }
             if (page == QLatin1String("playlist"))
                 QMetaObject::invokeMethod(window, "openPlaylist", Q_ARG(QVariant, 0));
             else if (page == QLatin1String("liked"))

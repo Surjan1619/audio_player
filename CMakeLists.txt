@@ -45,6 +45,8 @@ qt_add_executable(audio_player
     src/library/ListModels.cpp
     src/library/LibraryController.h
     src/library/LibraryController.cpp
+    src/library/SearchController.h
+    src/library/SearchController.cpp
     src/core/CachingNetworkFactory.h
     src/core/CachingNetworkFactory.cpp
     src/core/SingleInstance.h
@@ -91,6 +93,7 @@ qt_add_qml_module(audio_player
         qml/HomePage.qml
         qml/LibraryPage.qml
         qml/PlaylistPage.qml
+        qml/SearchPage.qml
         qml/PlaceholderPage.qml
         qml/StatusPage.qml
         qml/LoginPage.qml
