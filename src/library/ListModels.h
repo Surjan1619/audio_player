@@ -5,22 +5,22 @@
 #include <QAbstractListModel>
 #include <QtQml/qqmlregistration.h>
 
-// Модели списков для QML.
+// List models for QML.
 //
-// Зачем не просто QVariantList (как список устройств в PlayerController): ListView в QML
-// умеет работать с QAbstractListModel «по-умному» — при добавлении строк перерисовывает только
-// новые, не трогая остальные, и создаёт делегаты только для видимых строк. Для плейлиста на
-// 1000 треков это заметно быстрее.
+// Why not just a QVariantList (like the device list in PlayerController): QML ListView
+// works with a QAbstractListModel "smartly": when rows are added it redraws only the
+// new ones without touching the rest, and creates delegates only for visible rows. For a playlist of
+// 1000 tracks this is noticeably faster.
 //
-// Как это устроено: ListView спрашивает у модели rowCount() и для каждой видимой строки —
-// data(строка, роль). Роль — это имя поля, которое в делегате доступно как обычное свойство:
-// roleNames() сопоставляет числу-роли имя, например NameRole → "name".
+// How it works: ListView asks the model for rowCount() and, for each visible row,
+// data(row, role). A role is a field name available in the delegate as an ordinary property:
+// roleNames() maps a role number to a name, e.g. NameRole → "name".
 
 class PlaylistListModel : public QAbstractListModel
 {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("Создаётся в LibraryController")
+    QML_UNCREATABLE("Created in LibraryController")
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
 
 public:
@@ -47,7 +47,7 @@ class TrackListModel : public QAbstractListModel
 {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("Создаётся в LibraryController")
+    QML_UNCREATABLE("Created in LibraryController")
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
 
 public:
@@ -73,13 +73,13 @@ private:
     QList<spotify::Track> m_items;
 };
 
-// Универсальная «карточка» для поиска: альбом, исполнитель или плейлист.
-// Модель только показывает данные; что делать по клику, решает SearchController по номеру строки.
+// A generic "card" for search: an album, an artist or a playlist.
+// The model only shows data; what a click does is decided by SearchController by row number.
 struct Card {
     QString id;
     QString uri;
     QString name;
-    QString subtitle;   // «Исполнитель · 2001», «Исполнитель», «Автор · 42 тр.»
+    QString subtitle;   // "Artist · 2001", "Artist", "Owner · 42 tracks"
     QUrl imageUrl;
 };
 
@@ -87,7 +87,7 @@ class CardListModel : public QAbstractListModel
 {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("Создаётся в C++")
+    QML_UNCREATABLE("Created in C++")
     Q_PROPERTY(int count READ rowCount NOTIFY countChanged)
 
 public:
@@ -99,7 +99,7 @@ public:
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
-    void setItems(const QList<Card> &items);   // заменить всё содержимое разом
+    void setItems(const QList<Card> &items);   // replace all contents at once
 
 signals:
     void countChanged();

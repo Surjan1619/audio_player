@@ -1,11 +1,11 @@
 import QtQuick
 import QtQuick.Effects
 
-// Обложка со скруглёнными углами, заглушкой-иконкой и плавным появлением.
+// Cover with rounded corners, a placeholder icon and a smooth fade-in.
 //
-// Как скругляются углы: картинка сама по себе прямоугольная. MultiEffect с маской берёт
-// картинку и оставляет только то, что попадает под маску — прямоугольник с radius.
-// Картинка и маска невидимы (visible: false), на экране — только результат эффекта.
+// How the corners are rounded: the image itself is rectangular. MultiEffect with a mask takes
+// the image and keeps only what falls under the mask, a rectangle with a radius.
+// The image and the mask are invisible (visible: false); only the effect's result is on screen.
 Item {
     id: cover
     property url source
@@ -34,8 +34,8 @@ Item {
         anchors.fill: parent
         source: cover.source
         fillMode: Image.PreserveAspectCrop
-        asynchronous: true     // грузить и декодировать в фоне, окно не подвисает
-        // Хранить в памяти картинку размером с элемент (×2 для чёткости), а не 640×640.
+        asynchronous: true     // load and decode in the background so the window does not freeze
+        // Keep an image the size of the item in memory (×2 for sharpness), not 640×640.
         sourceSize: Qt.size(Math.max(64, cover.width * 2), Math.max(64, cover.height * 2))
         visible: false
     }
@@ -45,7 +45,7 @@ Item {
         source: image
         maskEnabled: true
         maskSource: mask
-        // Мягкий край маски — сглаженные скругления без «лесенки».
+        // A soft mask edge gives smooth corners without jaggies.
         maskThresholdMin: 0.5
         maskSpreadAtMin: 1.0
         opacity: cover.ready ? 1 : 0

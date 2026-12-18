@@ -4,7 +4,7 @@
     "is_active": true,
     "is_private_session": false,
     "is_restricted": false,
-    "name": "Ноутбук",
+    "name": "Laptop",
     "type": "Computer",
     "volume_percent": 64,
     "supports_volume": true

@@ -3,13 +3,13 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Боковая панель: логотип, разделы (Главная / Поиск / Библиотека), список плейлистов, профиль.
-// Сама ничего не открывает — только сообщает окну сигналами, куда перейти.
+// Sidebar: logo, sections (Home / Search / Library), playlist list, profile.
+// It opens nothing by itself, it only tells the window where to go through signals.
 Rectangle {
     id: side
     required property LibraryController library
     required property string currentPage       // "home", "search", "library", "playlist", "liked", "status"
-    required property int currentPlaylistRow   // какой плейлист открыт (-1 — никакой)
+    required property int currentPlaylistRow   // which playlist is open (-1: none)
     required property string userName
 
     signal navigate(string page)
@@ -19,7 +19,7 @@ Rectangle {
     color: Theme.surface
     radius: Theme.radiusLarge
 
-    // Пункт меню: иконка + текст. Активный — белый текст и акцентная полоска слева.
+    // Menu item: icon + text. The active one has white text and an accent bar on the left.
     component NavItem: AbstractButton {
         id: nav
         property string iconName
@@ -34,7 +34,7 @@ Rectangle {
             color: nav.current ? Theme.surfaceHigh : (nav.hovered ? Qt.rgba(1, 1, 1, 0.04) : "transparent")
             Behavior on color { ColorAnimation { duration: Theme.fast } }
 
-            Rectangle {   // полоска-индикатор
+            Rectangle {   // indicator bar
                 width: 3
                 radius: 2
                 height: nav.current ? parent.height * 0.5 : 0
@@ -67,7 +67,7 @@ Rectangle {
         anchors.margins: 12
         spacing: 4
 
-        // --- Логотип ---
+        // --- Logo ---
         Row {
             Layout.leftMargin: 8
             Layout.topMargin: 6
@@ -91,19 +91,19 @@ Rectangle {
             }
         }
 
-        NavItem { text: "Главная"; iconName: "home"; current: side.currentPage === "home"; onClicked: side.navigate("home") }
-        NavItem { text: "Поиск"; iconName: "search"; current: side.currentPage === "search"; onClicked: side.navigate("search") }
-        NavItem { text: "Библиотека"; iconName: "library"; current: side.currentPage === "library"; onClicked: side.navigate("library") }
+        NavItem { text: "Home"; iconName: "home"; current: side.currentPage === "home"; onClicked: side.navigate("home") }
+        NavItem { text: "Search"; iconName: "search"; current: side.currentPage === "search"; onClicked: side.navigate("search") }
+        NavItem { text: "Library"; iconName: "library"; current: side.currentPage === "library"; onClicked: side.navigate("library") }
 
         Rectangle { Layout.fillWidth: true; Layout.topMargin: 10; Layout.bottomMargin: 6; implicitHeight: 1; color: Theme.border }
 
-        // --- Заголовок «Плейлисты» + кнопка обновить ---
+        // --- "Playlists" heading + refresh button ---
         RowLayout {
             Layout.fillWidth: true
             Layout.leftMargin: 8
             Text {
                 Layout.fillWidth: true
-                text: "ПЛЕЙЛИСТЫ"
+                text: "PLAYLISTS"
                 color: Theme.textFaint
                 font.pixelSize: 11
                 font.letterSpacing: 1.4
@@ -114,9 +114,9 @@ Rectangle {
                 iconName: "refresh"
                 size: 28
                 iconSize: 16
-                tip: "Обновить список"
+                tip: "Refresh the list"
                 onClicked: side.library.refresh()
-                // Пока грузится — иконка крутится.
+                // The icon spins while loading.
                 RotationAnimation on rotation {
                     running: side.library.loadingPlaylists
                     from: 0; to: 360; duration: 900
@@ -126,11 +126,11 @@ Rectangle {
             }
         }
 
-        // «Любимые треки» — отдельной строкой над плейлистами.
+        // "Liked Songs" as a separate row above the playlists.
         PlaylistRow {
             Layout.fillWidth: true
-            title: "Любимые треки"
-            subtitle: "Ваши ♥"
+            title: "Liked Songs"
+            subtitle: "Your ♥"
             liked: true
             current: side.currentPage === "liked"
             onClicked: side.openLiked()
@@ -158,11 +158,11 @@ Rectangle {
                 onClicked: side.openPlaylist(index)
             }
 
-            // Пока список пуст — подсказка.
+            // A hint while the list is empty.
             Text {
                 anchors.centerIn: parent
                 visible: playlistList.count === 0
-                text: side.library.loadingPlaylists ? "Загружаем…" : "Плейлистов нет"
+                text: side.library.loadingPlaylists ? "Loading…" : "No playlists"
                 color: Theme.textFaint
                 font.pixelSize: Theme.fontSmall
             }
@@ -170,7 +170,7 @@ Rectangle {
 
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border }
 
-        // --- Профиль внизу: аватар-буква, имя, кнопка «Состояние» ---
+        // --- Profile at the bottom: letter avatar, name, "Status" button ---
         RowLayout {
             Layout.fillWidth: true
             Layout.topMargin: 6
@@ -197,13 +197,13 @@ Rectangle {
                 size: 32
                 iconSize: 18
                 active: side.currentPage === "status"
-                tip: "Состояние и выход"
+                tip: "Status and logout"
                 onClicked: side.navigate("status")
             }
         }
     }
 
-    // Строка плейлиста: обложка 40×40 + название + владелец.
+    // Playlist row: 40×40 cover + name + owner.
     component PlaylistRow: AbstractButton {
         id: row
         property string title
@@ -231,7 +231,7 @@ Rectangle {
                     visible: !row.liked
                     source: row.source
                 }
-                Rectangle {   // у «Любимых» — градиент с сердцем
+                Rectangle {   // "Liked Songs" gets a gradient with a heart
                     anchors.fill: parent
                     visible: row.liked
                     radius: Theme.radiusSmall

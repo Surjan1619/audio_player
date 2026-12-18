@@ -1,24 +1,24 @@
 # Audio Player
 
-Личный десктопный клиент Spotify на **C++20 + Qt 6 (QML)** для Linux: своё главное окно с анимациями,
-компактная панель вверху экрана и иконка в трее. Звук идёт через Spotify Connect
-(официальный клиент или `librespot`), управление — через Spotify Web API.
+A personal desktop Spotify client in **C++20 + Qt 6 (QML)** for Linux: its own main window with animations,
+a compact bar at the top of the screen and a tray icon. Audio goes through Spotify Connect
+(the official client or `librespot`); control goes through the Spotify Web API.
 
-- План работ по шагам: [TODO.md](TODO.md)
-- Как всё устроено: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- Step-by-step work plan: [TODO.md](TODO.md)
+- How everything works: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 
-> Нужен **Spotify Premium** для управления воспроизведением. Подробно об ограничениях
-> (DRM, правила Spotify, Wayland) — в ARCHITECTURE.md.
+> **Spotify Premium** is required to control playback. The limitations
+> (DRM, Spotify rules, Wayland) are described in detail in ARCHITECTURE.md.
 
-## Сборка (Ubuntu 26.04)
+## Building (Ubuntu 26.04)
 
-Зависимости для этапа 1:
+Dependencies for stage 1:
 
 ```bash
 sudo apt install build-essential cmake ninja-build qt6-base-dev qt6-declarative-dev qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-templates qml6-module-qtquick-window qml6-module-qtqml-workerscript qt6-wayland
 ```
 
-Сборка и запуск:
+Build and run:
 
 ```bash
 cmake -B build -G Ninja
@@ -32,22 +32,22 @@ cmake --build build
 ./build/audio_player
 ```
 
-Появится тёмное окно и зелёная иконка в трее (справа вверху). Крестик прячет окно в трей,
-«Выйти» в меню иконки завершает программу.
+A dark window and a tray icon (top right) appear. The close button hides the window to the tray;
+"Quit" in the icon menu exits the program.
 
-Понадобится позже (ставить по мере прохождения этапов):
+Needed later (install as you go through the stages):
 
-| Пакет | Этап | Зачем |
+| Package | Stage | Why |
 |---|---|---|
-| `qtkeychain-qt6-dev` | 2 | хранить токены в GNOME Keyring |
+| `qtkeychain-qt6-dev` | 2 | store tokens in GNOME Keyring |
 | `qt6-networkauth-dev` | 3 | OAuth 2.0 + PKCE |
-| `qt6-svg-dev` | 6 | SVG-иконки |
-| `liblayershellqtinterface-dev` | 7 | верхняя панель на KDE/wlroots (в GNOME не работает) |
-| `librespot` (`cargo install librespot`) | 5 | свой Connect-девайс, звук без официального клиента |
+| `qt6-svg-dev` | 6 | SVG icons |
+| `liblayershellqtinterface-dev` | 7 | top bar on KDE/wlroots (does not work on GNOME) |
+| `librespot` (`cargo install librespot`) | 5 | own Connect device, audio without the official client |
 
-## Секреты
+## Secrets
 
-В репозитории нет и не должно быть ни client secret, ни токенов:
-- PKCE не требует client secret вообще;
-- `client_id` — в `~/.config/audio_player/audio_player.conf` или переменной `SPOTIFY_CLIENT_ID`;
-- токены — в системном keyring (QtKeychain).
+The repository does not and must not contain a client secret or tokens:
+- PKCE does not need a client secret at all;
+- `client_id` lives in `~/.config/audio_player/audio_player.conf` or the `SPOTIFY_CLIENT_ID` variable;
+- tokens live in the system keyring (QtKeychain).

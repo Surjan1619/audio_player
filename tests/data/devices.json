@@ -5,7 +5,7 @@
       "is_active": true,
       "is_private_session": false,
       "is_restricted": false,
-      "name": "Ноутбук",
+      "name": "Laptop",
       "type": "Computer",
       "volume_percent": 64,
       "supports_volume": true
@@ -15,7 +15,7 @@
       "is_active": false,
       "is_private_session": false,
       "is_restricted": false,
-      "name": "Колонка",
+      "name": "Speaker",
       "type": "Speaker",
       "volume_percent": null,
       "supports_volume": false
@@ -23,7 +23,7 @@
     {
       "id": "device-phone-1",
       "is_active": false,
-      "name": "Телефон",
+      "name": "Phone",
       "type": "Smartphone",
       "volume_percent": 100,
       "supports_volume": false

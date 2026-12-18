@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 
-// Тонкий слайдер для прогресса трека и громкости.
-// В покое — тонкая белая полоска; при наведении она становится акцентной и появляется «ручка».
+// Thin slider for track progress and volume.
+// At rest it is a thin white line; on hover it takes the accent colour and a "handle" appears.
 Slider {
     id: bar
     hoverEnabled: true
@@ -12,10 +12,10 @@ Slider {
 
     readonly property bool active: hovered || pressed
 
-    // Плавно довести ползунок до v. Плеер сообщает позицию раз в 250 мс; если просто
-    // присваивать value, полоска двигается заметными шажками. Маленький шаг вперёд проходим
-    // анимацией за то же время — движение выглядит непрерывным. Большой скачок (перемотка,
-    // новый трек) — сразу, без анимации. Пока пользователь тянет ползунок — не трогаем.
+    // Smoothly move the slider to v. The player reports the position every 250 ms; simply
+    // assigning value would make the bar move in visible steps. A small step forward is covered
+    // by an animation of the same length, so the motion looks continuous. A big jump (seek,
+    // new track) happens at once, without animation. While the user drags the slider, leave it alone.
     function glideTo(v) {
         if (pressed)
             return
@@ -41,7 +41,7 @@ Slider {
         radius: height / 2
         color: Theme.hover
 
-        Rectangle {   // заполненная часть
+        Rectangle {   // the filled part
             width: bar.visualPosition * parent.width
             height: parent.height
             radius: height / 2

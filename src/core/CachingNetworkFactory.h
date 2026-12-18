@@ -2,13 +2,13 @@
 
 #include <QQmlNetworkAccessManagerFactory>
 
-// Сетевой «завод» для QML: все картинки, которые грузит Image { source: "https://…" },
-// идут через QNetworkAccessManager с дисковым кэшем (QNetworkDiskCache).
-// Обложки сохраняются в ~/.cache/audio_player/audio_player/covers и при следующем показе берутся с диска —
-// без повторной загрузки из интернета. Размер кэша ограничен, старые файлы удаляются сами.
+// Network "factory" for QML: every picture loaded by Image { source: "https://…" }
+// goes through a QNetworkAccessManager with a disk cache (QNetworkDiskCache).
+// Covers are stored in ~/.cache/audio_player/audio_player/covers and next time they are read from disk,
+// without downloading them again. The cache size is limited; old files are removed automatically.
 //
-// create() движок QML может вызвать из разных потоков (картинки грузятся в фоне),
-// поэтому здесь нет общего состояния — каждый вызов создаёт свой менеджер.
+// The QML engine may call create() from different threads (images load in the background),
+// so there is no shared state here: every call creates its own manager.
 class CachingNetworkFactory : public QQmlNetworkAccessManagerFactory
 {
 public:

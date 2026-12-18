@@ -9,17 +9,17 @@
 class PlayerController;
 class QDBusServiceWatcher;
 
-// MPRIS — стандарт Linux «как плееру рассказать о себе рабочему столу» через D-Bus.
-// Благодаря ему GNOME показывает плеер в меню часов (обложка, название, ⏮ ⏯ ⏭),
-// а медиаклавиши клавиатуры и наушников управляют музыкой.
+// MPRIS is the Linux standard for "how a player tells the desktop about itself" over D-Bus.
+// Thanks to it GNOME shows the player in the clock menu (cover, title, ⏮ ⏯ ⏭),
+// and keyboard and headset media keys control the music.
 //
-// Устройство: на шине сессии регистрируется имя org.mpris.MediaPlayer2.audio_player и объект
-// /org/mpris/MediaPlayer2 с двумя интерфейсами — их реализуют «адаптеры» ниже. Адаптер в Qt —
-// это объект-прослойка: его Q_PROPERTY и public slots становятся свойствами и методами D-Bus.
+// Layout: the name org.mpris.MediaPlayer2.audio_player and the object /org/mpris/MediaPlayer2
+// are registered on the session bus, with two interfaces implemented by the "adaptors" below. An adaptor in Qt
+// is a shim object: its Q_PROPERTY and public slots become D-Bus properties and methods.
 //
-// Официальный Spotify регистрирует свой MPRIS. Если он работает — наш не нужен (иначе в меню
-// было бы два одинаковых плеера), поэтому мы следим за его именем на шине и включаемся,
-// только когда его нет (например, музыка играет на телефоне, а Spotify в фоне не запущен).
+// The official Spotify registers its own MPRIS. If it is running, ours is not needed (otherwise the menu
+// would show two identical players), so we watch its name on the bus and turn on
+// only when it is absent (e.g. music plays on the phone and Spotify is not running in the background).
 class MprisService : public QObject
 {
     Q_OBJECT
@@ -30,7 +30,7 @@ public:
 
     PlayerController &player() { return m_player; }
 
-    // Для адаптеров: текущие значения в формате MPRIS.
+    // For the adaptors: current values in MPRIS format.
     QString playbackStatus() const;
     QVariantMap metadata() const;
     qlonglong positionUs() const;
@@ -41,21 +41,21 @@ public:
 signals:
     void raiseRequested();
     void quitRequested();
-    void seeked(qlonglong positionUs);   // → сигнал D-Bus Seeked
+    void seeked(qlonglong positionUs);   // → the D-Bus Seeked signal
 
 private:
     void updateRegistration();
     void registerOnBus();
     void unregisterFromBus();
-    void notifyChanged();   // разослать PropertiesChanged (только изменившиеся свойства)
+    void notifyChanged();   // send PropertiesChanged (only the properties that changed)
 
     PlayerController &m_player;
     QDBusServiceWatcher *m_officialWatcher = nullptr;
     bool m_registered = false;
-    QVariantMap m_lastSent;   // что мы сообщили в прошлый раз — чтобы слать только разницу
+    QVariantMap m_lastSent;   // what we reported last time, to send only the difference
 };
 
-// Интерфейс org.mpris.MediaPlayer2 — «приложение в целом».
+// The org.mpris.MediaPlayer2 interface: "the application as a whole".
 class MprisRootAdaptor : public QDBusAbstractAdaptor
 {
     Q_OBJECT
@@ -85,8 +85,8 @@ private:
     MprisService *m_service;
 };
 
-// Интерфейс org.mpris.MediaPlayer2.Player — «что играет и кнопки».
-// Время в MPRIS — в микросекундах (у Spotify — в миллисекундах, отсюда * 1000).
+// The org.mpris.MediaPlayer2.Player interface: "what is playing and the buttons".
+// Time in MPRIS is in microseconds (Spotify uses milliseconds, hence * 1000).
 class MprisPlayerAdaptor : public QDBusAbstractAdaptor
 {
     Q_OBJECT
@@ -112,7 +112,7 @@ public:
 
     QString playbackStatus() const { return m_service->playbackStatus(); }
     double rate() const { return 1.0; }
-    void setRate(double) {}   // скорость воспроизведения Spotify менять не умеет
+    void setRate(double) {}   // Spotify cannot change playback speed
     QVariantMap metadata() const { return m_service->metadata(); }
     double volume() const { return m_service->volume(); }
     void setVolume(double value);
@@ -132,7 +132,7 @@ public slots:
     void Play();
     void Seek(qlonglong offsetUs);
     void SetPosition(const QDBusObjectPath &trackId, qlonglong positionUs);
-    void OpenUri(const QString &) {}   // открывать ссылки пока не умеем
+    void OpenUri(const QString &) {}   // opening links is not supported yet
 
 signals:
     void Seeked(qlonglong positionUs);

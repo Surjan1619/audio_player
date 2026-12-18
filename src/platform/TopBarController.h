@@ -5,29 +5,29 @@
 #include <QRect>
 #include <QtQml/qqmlregistration.h>
 
-#include <QWindow>   // полный тип нужен: QWindow* — параметр Q_INVOKABLE-метода
+#include <QWindow>   // the full type is needed: QWindow* is a parameter of a Q_INVOKABLE method
 
-// Помощник для панели-«острова» вверху по центру экрана (TopBar.qml).
+// Helper for the "island" bar at the top centre of the screen (TopBar.qml).
 //
-// Что QML сам сделать не может, а этот класс может:
-//   • поставить окно точно по центру сверху, под системной панелью GNOME
-//     (берём «доступную» область экрана — без панели GNOME — и её верхний край);
-//   • задать маску окна: окно панели больше видимой капсулы (запас под раскрытие и тень),
-//     а прозрачные края не должны перехватывать клики — маска говорит системе,
-//     какая часть окна «существует» для мыши;
-//   • помнить, включена ли панель (QSettings, ключ topbar/enabled).
+// What QML cannot do by itself but this class can:
+//   • place the window exactly at the top centre, below the GNOME system bar
+//     (we take the "available" screen area, without the GNOME bar, and its top edge);
+//   • set the window mask: the bar window is larger than the visible capsule (room for expanding and shadow),
+//     and the transparent edges must not catch clicks; the mask tells the system
+//     which part of the window "exists" for the mouse;
+//   • remember whether the bar is enabled (QSettings, key topbar/enabled).
 //
-// Wayland и GNOME: на Wayland программа не может выбирать позицию своего окна, а GNOME не
-// поддерживает протокол панелей (wlr-layer-shell). Поэтому в сессии GNOME main.cpp запускает
-// программу через XWayland (QT_QPA_PLATFORM=xcb), где позиция и «поверх всех» работают.
+// Wayland and GNOME: on Wayland a program cannot choose its window position, and GNOME does not
+// support the panel protocol (wlr-layer-shell). So in a GNOME session main.cpp runs
+// the program through XWayland (QT_QPA_PLATFORM=xcb), where positioning and "always on top" work.
 class TopBarController : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("Создаётся в main.cpp")
+    QML_UNCREATABLE("Created in main.cpp")
 
     Q_PROPERTY(bool enabled READ isEnabled WRITE setEnabled NOTIFY enabledChanged)
-    // true — окно можно поставить куда нужно (X11/XWayland); на «чистом» Wayland — нет.
+    // true: the window can be placed anywhere (X11/XWayland); on pure Wayland it cannot.
     Q_PROPERTY(bool canPlaceWindows READ canPlaceWindows CONSTANT)
 
 public:
@@ -37,19 +37,19 @@ public:
     void setEnabled(bool enabled);
     bool canPlaceWindows() const;
 
-    // QML вызывает один раз, когда окно панели создано: дальше мы сами держим его
-    // по центру сверху (и при смене экрана/разрешения).
+    // QML calls this once, when the bar window is created; after that we keep it
+    // at the top centre ourselves (also when the screen/resolution changes).
     Q_INVOKABLE void attach(QWindow *window);
-    // Маска в координатах окна. Пустой прямоугольник — снять маску.
+    // Mask in window coordinates. An empty rectangle removes the mask.
     Q_INVOKABLE void setMask(const QRect &rect);
 
-    // Окно свернули сами или его «свернул» GNOME, потому что переключили рабочий стол?
-    // В X11 оба случая выглядят одинаково (состояние Iconic), поэтому сравниваем рабочий
-    // стол окна (_NET_WM_DESKTOP) с текущим (_NET_CURRENT_DESKTOP). Не X11 — true.
+    // Did the user minimize the window, or did GNOME "minimize" it because the workspace changed?
+    // In X11 both look the same (Iconic state), so we compare the window's workspace
+    // (_NET_WM_DESKTOP) with the current one (_NET_CURRENT_DESKTOP). Not X11: true.
     Q_INVOKABLE bool isOnCurrentWorkspace(QWindow *window) const;
 
-    // Нужно ли запускать программу через XWayland, чтобы панель встала на место.
-    // Вызывается в main.cpp ДО создания QApplication (там решается платформа Qt).
+    // Whether the program should run through XWayland so the bar lands in place.
+    // Called in main.cpp BEFORE QApplication is created (that is where the Qt platform is chosen).
     static bool shouldUseXWayland();
 
 signals:

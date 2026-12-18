@@ -15,7 +15,7 @@ SingleInstance::SingleInstance(QObject *parent)
 {
     connect(&m_server, &QLocalServer::newConnection, this, [this] {
         while (QLocalSocket *socket = m_server.nextPendingConnection()) {
-            // Читаем команду, когда она дойдёт, и закрываем соединение.
+            // Read the command once it arrives, then close the connection.
             connect(socket, &QLocalSocket::readyRead, socket, [this, socket] {
                 if (socket->readAll().startsWith(kShowCommand.trimmed()))
                     emit activationRequested();
@@ -28,7 +28,7 @@ SingleInstance::SingleInstance(QObject *parent)
 
 QString SingleInstance::serverName()
 {
-    // Номер дисплея: ":0" → "0", ":99" → "99"; на чистом Wayland — имя wayland-сокета.
+    // Display number: ":0" → "0", ":99" → "99"; on pure Wayland, the name of the Wayland socket.
     QString display = qEnvironmentVariable("DISPLAY");
     if (display.isEmpty())
         display = qEnvironmentVariable("WAYLAND_DISPLAY", QStringLiteral("none"));
@@ -40,7 +40,7 @@ bool SingleInstance::claim()
 {
     const QString name = serverName();
 
-    // 1) Уже кто-то слушает? Тогда просим его показать окно.
+    // 1) Is someone already listening? Then ask it to show its window.
     QLocalSocket probe;
     probe.connectToServer(name);
     if (probe.waitForConnected(kConnectTimeoutMs)) {
@@ -50,11 +50,11 @@ bool SingleInstance::claim()
         return false;
     }
 
-    // 2) Никого нет. Файл сокета мог остаться от программы, которая упала, — убираем его,
-    //    иначе listen() не сможет создать новый.
+    // 2) Nobody is listening. The socket file may be left over from a program that crashed; remove it,
+    //    otherwise listen() cannot create a new one.
     QLocalServer::removeServer(name);
-    m_server.setSocketOptions(QLocalServer::UserAccessOption);   // подключаться может только наш пользователь
+    m_server.setSocketOptions(QLocalServer::UserAccessOption);   // only our own user may connect
     if (!m_server.listen(name))
-        qWarning() << "Не удалось открыть сокет одной копии:" << m_server.errorString();
-    return true;   // даже если listen не удался — работаем, просто без защиты от второй копии
+        qWarning() << "Could not open the single-instance socket:" << m_server.errorString();
+    return true;   // even if listen failed, keep running, just without second-copy protection
 }

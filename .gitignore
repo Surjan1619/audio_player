@@ -1,4 +1,4 @@
-# Сборка
+# Build
 build/
 build-*/
 CMakeUserPresets.json
@@ -7,8 +7,8 @@ CMakeLists.txt.user*
 compile_commands.json
 .cache/
 
-# Секреты — НИКОГДА не коммитить.
-# client_id храним в ~/.config/audio_player/, токены — в системном keyring.
+# Secrets: NEVER commit.
+# client_id is kept in ~/.config/audio_player/, tokens in the system keyring.
 .env
 *.env
 secrets.*

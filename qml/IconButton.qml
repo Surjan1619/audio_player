@@ -1,10 +1,10 @@
 import QtQuick
 import QtQuick.Controls
 
-// Круглая кнопка с иконкой.
-//   accent: true  — залитая кнопка (главная ▶ в плеере);
-//   active: true  — иконка подсвечена акцентным цветом (например, «устройства» открыты).
-// Подсказка при наведении: tip: "Следующий трек".
+// Round icon button.
+//   accent: true  is a filled button (the main ▶ in the player);
+//   active: true  highlights the icon in the accent colour (e.g. "devices" is open).
+// Hover tooltip: tip: "Next track".
 AbstractButton {
     id: btn
     property string iconName
@@ -41,7 +41,7 @@ AbstractButton {
         Behavior on color { ColorAnimation { duration: Theme.fast } }
     }
 
-    // Нажатие — кнопка «проседает», наведение на главную — чуть растёт.
+    // On press the button "sinks"; the main one grows slightly on hover.
     scale: pressed ? 0.9 : (hovered && accent ? 1.07 : 1.0)
     Behavior on scale { NumberAnimation { duration: Theme.fast; easing.type: Easing.OutCubic } }
 }

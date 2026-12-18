@@ -8,21 +8,21 @@
 
 #include <optional>
 
-// Простые структуры с данными Spotify. Никакой логики — только поля и разбор из JSON.
-// Каждая умеет создать себя из куска ответа Web API: Track::fromJson(obj).
+// Plain structs with Spotify data. No logic: only fields and JSON parsing.
+// Each one can build itself from a piece of a Web API response: Track::fromJson(obj).
 //
-// Почему struct, а не QObject: это просто «значения» (как int или QString) — их можно
-// копировать, сравнивать, класть в списки. QObject-ы копировать нельзя.
+// Why struct and not QObject: these are just "values" (like int or QString) that can be
+// copied, compared and put into lists. QObjects cannot be copied.
 //
-// Форматы ответов: https://developer.spotify.com/documentation/web-api/reference
+// Response formats: https://developer.spotify.com/documentation/web-api/reference
 
 namespace spotify {
 
 struct Artist {
     QString id;
     QString name;
-    QString uri;      // "spotify:artist:…" — можно играть как контекст (популярные треки)
-    QUrl imageUrl;    // фото есть только в полных объектах (поиск), в треках — пусто
+    QString uri;      // "spotify:artist:…": can be played as a context (top tracks)
+    QUrl imageUrl;    // the photo exists only in full objects (search); empty in tracks
 
     static Artist fromJson(const QJsonObject &obj);
 };
@@ -30,10 +30,10 @@ struct Artist {
 struct Album {
     QString id;
     QString name;
-    QUrl imageUrl;   // самая большая обложка (Spotify отдаёт список от большой к маленькой)
+    QUrl imageUrl;   // the largest cover (Spotify lists them from large to small)
     QString uri;
     QList<Artist> artists;
-    QString releaseDate;   // "2001", "2001-11" или "2001-11-26" — точность бывает разной
+    QString releaseDate;   // "2001", "2001-11" or "2001-11-26": precision varies
     int totalTracks = 0;
 
     QString artistNames() const;
@@ -43,13 +43,13 @@ struct Album {
 
 struct Track {
     QString id;
-    QString uri;         // "spotify:track:…" — так трек передаётся в команды воспроизведения
+    QString uri;         // "spotify:track:…": how a track is passed to playback commands
     QString name;
     QList<Artist> artists;
     Album album;
     int durationMs = 0;
 
-    // «Исполнитель 1, Исполнитель 2» — для подписи под названием.
+    // "Artist 1, Artist 2", for the line under the title.
     QString artistNames() const;
 
     static Track fromJson(const QJsonObject &obj);
@@ -61,14 +61,14 @@ struct Playlist {
     QString name;
     QUrl imageUrl;
     int trackCount = 0;
-    QString ownerName;   // кто создал плейлист
+    QString ownerName;   // who created the playlist
 
     static Playlist fromJson(const QJsonObject &obj);
 };
 
-// «Страница» списка. Spotify отдаёт длинные списки частями (по 50–100 штук):
-// items — эта часть, next — полный адрес следующей части (пусто, если это последняя),
-// total — сколько всего элементов.
+// A "page" of a list. Spotify returns long lists in parts (50–100 items each):
+// items is this part, next is the full URL of the next part (empty if this is the last one),
+// total is the total number of items.
 template <typename T>
 struct Page {
     QList<T> items;
@@ -76,19 +76,19 @@ struct Page {
     int total = 0;
 };
 
-// Ответ GET /me/playlists
+// Response of GET /me/playlists
 Page<Playlist> playlistPageFromJson(const QJsonObject &response);
 
-// Ответ GET /playlists/{id}/items (раньше /tracks) и GET /me/tracks.
-// Каждый элемент — обёртка {"added_at": …, "item"|"track": {сам трек}}.
-// Подкасты и удалённые треки (null) пропускаем.
+// Response of GET /playlists/{id}/items (formerly /tracks) and GET /me/tracks.
+// Each element is a wrapper {"added_at": …, "item"|"track": {the track itself}}.
+// Podcasts and removed tracks (null) are skipped.
 Page<Track> trackPageFromJson(const QJsonObject &response);
 
-// Ответ GET /albums/{id}/tracks: треки идут без обёртки и без поля "album" (альбом и так
-// известен), поэтому альбом подставляем сами — для обложки и подписи в списке.
+// Response of GET /albums/{id}/tracks: tracks come without a wrapper and without an "album" field (the
+// album is already known), so we fill in the album ourselves, for the cover and the list subtitle.
 Page<Track> albumTrackPageFromJson(const QJsonObject &response, const Album &album);
 
-// Результаты поиска GET /search?type=track,artist,album,playlist
+// Search results of GET /search?type=track,artist,album,playlist
 struct SearchResults {
     QList<Track> tracks;
     QList<Artist> artists;
@@ -98,27 +98,27 @@ struct SearchResults {
     static SearchResults fromJson(const QJsonObject &response);
 };
 
-// Устройство Spotify Connect: телефон, компьютер, колонка, librespot…
+// A Spotify Connect device: phone, computer, speaker, librespot…
 struct Device {
     QString id;
     QString name;
     QString type;            // "Computer", "Smartphone", "Speaker"…
-    bool isActive = false;   // на нём сейчас идёт воспроизведение
-    int volumePercent = -1;  // -1 = устройство не сообщает громкость
-    bool supportsVolume = false;   // можно ли менять громкость через API (у многих телефонов — нет)
+    bool isActive = false;   // playback is currently on this device
+    int volumePercent = -1;  // -1 = the device does not report its volume
+    bool supportsVolume = false;   // whether the volume can be changed via the API (many phones cannot)
 
     static Device fromJson(const QJsonObject &obj);
-    static QList<Device> listFromJson(const QJsonObject &response);   // ответ /me/player/devices
+    static QList<Device> listFromJson(const QJsonObject &response);   // response of /me/player/devices
 };
 
-// Ответ GET /v1/me/player — что сейчас играет и где.
+// Response of GET /v1/me/player: what is playing and where.
 struct PlaybackState {
     bool isPlaying = false;
     int progressMs = 0;
     bool shuffle = false;
     QString repeat;               // "off", "track", "context"
     Device device;
-    std::optional<Track> track;   // пусто, если играет реклама или подкаст
+    std::optional<Track> track;   // empty if an ad or a podcast is playing
 
     static PlaybackState fromJson(const QJsonObject &obj);
 };
@@ -126,7 +126,7 @@ struct PlaybackState {
 struct UserProfile {
     QString id;
     QString displayName;
-    QString product;   // "premium", "free"… — для управления воспроизведением нужен premium
+    QString product;   // "premium", "free"…: controlling playback requires premium
 
     static UserProfile fromJson(const QJsonObject &obj);
 };

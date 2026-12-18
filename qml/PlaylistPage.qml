@@ -3,28 +3,28 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Экран плейлиста (или «Любимых треков»): большая шапка с обложкой и список треков.
-// Двойной клик по треку (или клик по ▶ при наведении) — играть с этого трека.
+// Playlist screen (or "Liked Songs"): a large header with the cover and the track list.
+// Double-click a track (or click ▶ on hover) to play from that track.
 Item {
     id: page
     required property PlayerController player
     required property LibraryController library
 
-    // Колонка «Альбом»: прячем на узком окне и на странице самого альбома (там она одинаковая).
+    // The "Album" column: hidden in a narrow window and on an album's own page (it is the same everywhere there).
     readonly property bool wide: width > 760 && page.library.currentKind !== "album"
-    // Цвет «сияния» шапки — главный цвет обложки плейлиста/альбома (запасной — по названию).
+    // The header "glow" colour is the main colour of the playlist/album cover (fallback: based on the name).
     property color mood: page.library.currentIsLiked ? Theme.accent
                        : headerCover.ready ? headerCover.color
                        : Theme.moodColor(page.library.currentTitle)
     Behavior on mood { ColorAnimation { duration: Theme.slow } }
     CoverColor { id: headerCover; source: page.library.currentImageUrl }
 
-    // Цветное «сияние» сверху — уходит при прокрутке вместе с шапкой.
+    // The coloured "glow" at the top scrolls away together with the header.
     Rectangle {
         width: parent.width
         height: 360
-        // Параллакс: при прокрутке фон уезжает вверх в 2 раза медленнее списка.
-        // originY - contentY = 0, когда список в самом верху, и отрицательно при прокрутке вниз.
+        // Parallax: when scrolling, the background moves up 2 times slower than the list.
+        // originY - contentY = 0 when the list is at the very top, and negative when scrolled down.
         y: Math.min(0, list.originY - list.contentY) * 0.5
         gradient: Gradient {
             GradientStop { position: 0; color: Qt.alpha(page.mood, 0.55) }
@@ -39,13 +39,13 @@ Item {
         model: page.library.tracks
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
-        cacheBuffer: 600   // заранее создавать строки чуть ниже экрана — прокрутка плавнее
+        cacheBuffer: 600   // create rows slightly below the screen in advance: smoother scrolling
 
         header: ColumnLayout {
             width: list.width
             spacing: 0
 
-            // ---------- Шапка ----------
+            // ---------- Header ----------
             RowLayout {
                 Layout.fillWidth: true
                 Layout.margins: 28
@@ -78,7 +78,7 @@ Item {
                     Layout.alignment: Qt.AlignBottom
                     spacing: 6
                     Text {
-                        text: ({ liked: "КОЛЛЕКЦИЯ", album: "АЛЬБОМ" })[page.library.currentKind] ?? "ПЛЕЙЛИСТ"
+                        text: ({ liked: "COLLECTION", album: "ALBUM" })[page.library.currentKind] ?? "PLAYLIST"
                         color: Theme.textDim
                         font.pixelSize: 11
                         font.letterSpacing: 1.5
@@ -104,7 +104,7 @@ Item {
                 }
             }
 
-            // ---------- Кнопка «Играть» и статус загрузки ----------
+            // ---------- "Play" button and loading status ----------
             RowLayout {
                 Layout.leftMargin: 28
                 Layout.bottomMargin: 16
@@ -115,7 +115,7 @@ Item {
                     size: 56
                     iconSize: 30
                     enabled: page.library.tracks.count > 0
-                    tip: "Играть с начала"
+                    tip: "Play from the start"
                     onClicked: page.library.playRow(0)
                 }
                 BusyIndicator {
@@ -126,8 +126,8 @@ Item {
                 }
                 Text {
                     visible: page.library.loadingTracks
-                    text: "Загружаем треки… " + page.library.tracks.count
-                          + (page.library.currentTotal > 0 ? " из " + page.library.currentTotal : "")
+                    text: "Loading tracks… " + page.library.tracks.count
+                          + (page.library.currentTotal > 0 ? " of " + page.library.currentTotal : "")
                     color: Theme.textDim
                     font.pixelSize: Theme.fontSmall
                 }
@@ -145,15 +145,15 @@ Item {
                 wrapMode: Text.WordWrap
             }
 
-            // ---------- Заголовки колонок ----------
+            // ---------- Column headers ----------
             RowLayout {
                 Layout.fillWidth: true
                 Layout.leftMargin: 20
                 Layout.rightMargin: 28
                 spacing: 16
                 Text { Layout.preferredWidth: 28; horizontalAlignment: Text.AlignRight; text: "#"; color: Theme.textFaint; font.pixelSize: Theme.fontSmall }
-                Text { Layout.fillWidth: true; text: "Название"; color: Theme.textFaint; font.pixelSize: Theme.fontSmall }
-                Text { visible: page.wide; Layout.preferredWidth: list.width * 0.28; text: "Альбом"; color: Theme.textFaint; font.pixelSize: Theme.fontSmall }
+                Text { Layout.fillWidth: true; text: "Title"; color: Theme.textFaint; font.pixelSize: Theme.fontSmall }
+                Text { visible: page.wide; Layout.preferredWidth: list.width * 0.28; text: "Album"; color: Theme.textFaint; font.pixelSize: Theme.fontSmall }
                 Item {
                     Layout.preferredWidth: 48
                     implicitHeight: 16
@@ -171,7 +171,7 @@ Item {
             }
         }
 
-        // ---------- Строка трека ----------
+        // ---------- Track row ----------
         delegate: AbstractButton {
             id: row
             required property int index
@@ -199,7 +199,7 @@ Item {
             contentItem: RowLayout {
                 spacing: 16
 
-                // Номер → при наведении ▶ → у текущего трека «эквалайзер».
+                // Number → ▶ on hover → an "equalizer" for the current track.
                 Item {
                     Layout.leftMargin: 8
                     Layout.preferredWidth: 28
@@ -284,7 +284,7 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             y: list.headerItem ? list.headerItem.height + 40 + list.originY - list.contentY : 300
             visible: list.count === 0 && !page.library.loadingTracks && page.library.errorString.length === 0
-            text: "Здесь пока пусто"
+            text: "Nothing here yet"
             color: Theme.textFaint
             font.pixelSize: Theme.fontBody
         }

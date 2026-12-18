@@ -2,8 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 
-// «Библиотека»: все плейлисты сеткой карточек.
-// Клик по карточке — открыть, круглая ▶ на карточке (появляется при наведении) — сразу играть.
+// "Library": all playlists as a grid of cards.
+// Click a card to open it; the round ▶ on a card (appears on hover) plays right away.
 Item {
     id: page
     required property PlayerController player
@@ -21,7 +21,7 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
 
-        // Сколько колонок помещается: карточка ~190 px, ширина ячейки делится поровну.
+        // How many columns fit: a card is ~190 px, the cell width is split evenly.
         readonly property int columns: Math.max(2, Math.floor((width - 16) / 190))
         cellWidth: (width - 16) / columns
         cellHeight: cellWidth + 64
@@ -31,13 +31,13 @@ Item {
             topPadding: Theme.padding + 8
             bottomPadding: 16
             Text {
-                text: "Библиотека"
+                text: "Library"
                 color: Theme.text
                 font.pixelSize: 30
                 font.bold: true
             }
             Text {
-                text: page.library.loadingPlaylists ? "Загружаем…" : page.library.playlists.count + " плейлистов"
+                text: page.library.loadingPlaylists ? "Loading…" : page.library.playlists.count + " playlists"
                 color: Theme.textDim
                 font.pixelSize: Theme.fontBody
             }
@@ -60,7 +60,7 @@ Item {
                 anchors.margins: 6
                 hoverEnabled: true
 
-                // При наведении карточка чуть приподнимается.
+                // On hover the card lifts slightly.
                 transform: Translate {
                     y: card.hovered ? -4 : 0
                     Behavior on y { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
@@ -84,7 +84,7 @@ Item {
                             radius: Theme.radiusMedium
                             source: cell.imageUrl
                         }
-                        // Кнопка ▶ выезжает снизу при наведении.
+                        // The ▶ button slides up from below on hover.
                         IconButton {
                             anchors.right: parent.right
                             anchors.bottom: parent.bottom
@@ -95,7 +95,7 @@ Item {
                             accent: true
                             size: 44
                             iconSize: 24
-                            tip: "Играть"
+                            tip: "Play"
                             onClicked: page.player.playContext(cell.uri, "")
                             Behavior on opacity { NumberAnimation { duration: Theme.normal } }
                             Behavior on anchors.bottomMargin { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }
@@ -111,7 +111,7 @@ Item {
                     }
                     Text {
                         width: card.width - 24
-                        text: (cell.ownerName ? cell.ownerName + " · " : "") + cell.trackCount + " тр."
+                        text: (cell.ownerName ? cell.ownerName + " · " : "") + cell.trackCount + " tracks"
                         color: Theme.textDim
                         font.pixelSize: Theme.fontSmall
                         elide: Text.ElideRight

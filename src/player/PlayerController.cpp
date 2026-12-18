@@ -8,15 +8,15 @@
 using spotify::ApiError;
 
 namespace {
-// Как часто спрашивать Spotify. Лимит запросов у Spotify не опубликован точно,
-// но опрос раз в 2–3 секунды для одного пользователя безопасен.
-constexpr int kPollPlayingMs = 2000;   // когда играет — чаще, чтобы быстро заметить смену трека
-constexpr int kPollIdleMs = 5000;      // на паузе или когда ничего не играет — реже
-constexpr int kProgressTickMs = 250;   // плавность полоски прогресса (это локально, без сети)
-constexpr int kRefreshAfterCommandMs = 250;   // первая перепроверка после команды (запрос ~0.25 с)
-constexpr int kFollowUpRefreshMs = 1000;      // вторая — если Spotify не успел применить команду к первой
-constexpr int kPendingPollMs = 1000;          // пока команда ждёт устройство — спрашиваем каждую секунду
-constexpr int kPendingTimeoutMs = 30000;      // официальный Spotify обычно запускается за 3–10 с
+// How often to ask Spotify. Spotify does not publish its exact rate limit,
+// but polling every 2–3 seconds for a single user is safe.
+constexpr int kPollPlayingMs = 2000;   // while playing: more often, to notice track changes quickly
+constexpr int kPollIdleMs = 5000;      // paused or nothing playing: less often
+constexpr int kProgressTickMs = 250;   // smoothness of the progress bar (local, no network)
+constexpr int kRefreshAfterCommandMs = 250;   // first re-check after a command (the request takes ~0.25 s)
+constexpr int kFollowUpRefreshMs = 1000;      // second one, in case Spotify had not applied the command by the first
+constexpr int kPendingPollMs = 1000;          // while a command waits for a device, ask every second
+constexpr int kPendingTimeoutMs = 30000;      // the official Spotify usually starts in 3–10 s
 }
 
 PlayerController::PlayerController(SpotifyApi &api, SpotifyAuth &auth, QObject *parent)
@@ -30,9 +30,9 @@ PlayerController::PlayerController(SpotifyApi &api, SpotifyAuth &auth, QObject *
     m_progressTimer.setInterval(kProgressTickMs);
     connect(&m_progressTimer, &QTimer::timeout, this, [this] {
         emit progressChanged();
-        // Трек должен был закончиться — не ждём очередного опроса, спрашиваем сразу.
-        // Проверка isActive важна: иначе каждые 250 мс мы бы перезапускали отсчёт,
-        // и запрос не ушёл бы никогда.
+        // The track should have ended: do not wait for the next poll, ask right away.
+        // The isActive check matters: otherwise every 250 ms we would restart the countdown,
+        // and the request would never be sent.
         if (durationMs() > 0 && progressMs() >= durationMs() && !m_refreshSoonTimer.isActive())
             refreshSoon();
     });
@@ -49,8 +49,8 @@ PlayerController::PlayerController(SpotifyApi &api, SpotifyAuth &auth, QObject *
     m_pendingTimeout.setInterval(kPendingTimeoutMs);
     connect(&m_pendingTimeout, &QTimer::timeout, this, [this] {
         setPendingCommand({});
-        setError(QStringLiteral("Spotify в фоне так и не появился как устройство за 30 секунд. "
-                                "Откройте Spotify вручную или выберите другое устройство."));
+        setError(QStringLiteral("Spotify in the background did not show up as a device within 30 seconds. "
+                                "Open Spotify manually or choose another device."));
     });
 
     connect(&m_auth, &SpotifyAuth::stateChanged, this, &PlayerController::onLoginStateChanged);
@@ -72,7 +72,7 @@ void PlayerController::onLoginStateChanged()
     }
 }
 
-// ---------------- Чтение состояния ----------------
+// ---------------- Reading the state ----------------
 
 void PlayerController::refresh()
 {
@@ -82,7 +82,7 @@ void PlayerController::refresh()
     m_api.getPlaybackState(this, [this](const std::optional<spotify::PlaybackState> &state,
                                         const ApiError &error) {
         if (error.isError()) {
-            setError(QStringLiteral("Не удалось получить состояние: %1").arg(error.message));
+            setError(QStringLiteral("Could not get the playback state: %1").arg(error.message));
             return;
         }
         applyState(state);
@@ -90,17 +90,17 @@ void PlayerController::refresh()
 
     m_api.getDevices(this, [this](const QList<spotify::Device> &devices, const ApiError &error) {
         if (error.isError())
-            return;   // ошибку уже покажет запрос выше
+            return;   // the request above will show the error
         m_devices = devices;
         if (qEnvironmentVariableIsSet("AUDIO_PLAYER_DEBUG")) {
             QStringList names;
             for (const spotify::Device &d : devices)
-                names << d.name + (d.isActive ? QStringLiteral(" (активно)") : QString());
-            qInfo().noquote() << "Устройства:" << names.join(QStringLiteral(", "));
+                names << d.name + (d.isActive ? QStringLiteral(" (active)") : QString());
+            qInfo().noquote() << "Devices:" << names.join(QStringLiteral(", "));
         }
         emit devicesChanged();
-        // Ждали устройство, и «своё» появилось — выполняем отложенную команду
-        // (она сама перенесёт музыку туда, поэтому автоперенос без звука уже не нужен).
+        // We were waiting for a device, and "our own" has appeared: run the deferred command
+        // (it moves the music there itself, so the silent auto-transfer is no longer needed).
         if (m_pendingCommand && !preferredDeviceId().isEmpty()) {
             m_autoTransferDone = true;
             const auto command = m_pendingCommand;
@@ -116,7 +116,7 @@ void PlayerController::setPreferredDeviceName(const QString &name)
 {
     m_preferredDeviceName = name;
     m_autoTransferDone = false;
-    refreshSoon();   // librespot только что запустился — быстрее увидеть его в списке
+    refreshSoon();   // librespot has just started: see it in the list sooner
 }
 
 QString PlayerController::preferredDeviceId() const
@@ -136,11 +136,11 @@ void PlayerController::maybeTransferToPreferred()
         return;
     const QString id = preferredDeviceId();
     if (id.isEmpty())
-        return;                    // librespot ещё не появился в списке — подождём следующего опроса
+        return;                    // librespot is not in the list yet: wait for the next poll
     m_autoTransferDone = true;
     if (isPlaying())
-        return;                    // что-то уже играет (например, на телефоне) — не перехватываем
-    // play = false: устройство станет активным, но музыка не заиграет сама — ждём ▶.
+        return;                    // something is already playing (e.g. on the phone): do not take over
+    // play = false: the device becomes active, but the music does not start by itself; wait for ▶.
     m_api.transferPlayback(id, /*play=*/false, this,
                            [this](const ApiError &e) { onCommandFinished(e); });
 }
@@ -150,9 +150,9 @@ void PlayerController::applyState(const std::optional<spotify::PlaybackState> &s
     const QString oldTrackId = track() ? track()->id : QString();
 
     m_state = state;
-    m_progressClock.restart();   // отсчёт «сколько прошло с ответа Spotify» — с нуля
+    m_progressClock.restart();   // the "time since the Spotify response" count starts from zero
 
-    // Полоску двигаем, только пока играет; частоту опроса подстраиваем под ситуацию.
+    // Move the bar only while playing; adjust the polling rate to the situation.
     if (isPlaying())
         m_progressTimer.start();
     else
@@ -179,8 +179,8 @@ int PlayerController::progressMs() const
 
 QVariantList PlayerController::devices() const
 {
-    // QML не знает про spotify::Device, а вот список «словарей» (QVariantMap) понимает:
-    // в QML это массив JS-объектов, к полям можно обращаться как modelData.name.
+    // QML does not know spotify::Device, but it does understand a list of "dictionaries" (QVariantMap):
+    // in QML that is an array of JS objects whose fields are accessed as modelData.name.
     QVariantList list;
     for (const spotify::Device &d : m_devices) {
         list.append(QVariantMap{
@@ -195,13 +195,13 @@ QVariantList PlayerController::devices() const
 
 const spotify::Track *PlayerController::track() const
 {
-    // optional внутри optional: сначала «есть ли воспроизведение», потом «трек ли это».
+    // optional inside optional: first "is there playback", then "is it a track".
     if (m_state && m_state->track)
         return &*m_state->track;
     return nullptr;
 }
 
-// ---------------- Команды ----------------
+// ---------------- Commands ----------------
 
 void PlayerController::togglePlay()
 {
@@ -210,10 +210,10 @@ void PlayerController::togglePlay()
 
 void PlayerController::play()
 {
-    // Нигде не играет (нет активного устройства) — обычный play получил бы 404.
-    // Если какое-то устройство доступно, переносим воспроизведение на него с play = true:
-    // Spotify продолжит с того места, где вы остановились.
-    // Сначала — «своё» устройство (librespot), если оно есть; иначе — первое в списке.
+    // Nothing is playing anywhere (no active device): a plain play would get a 404.
+    // If some device is available, move playback to it with play = true:
+    // Spotify continues from where you stopped.
+    // "Our own" device (librespot) first, if there is one; otherwise the first in the list.
     if (!m_state && m_devices.isEmpty() && deferUntilDevice([this] { play(); }))
         return;
     if (!m_state && !m_devices.isEmpty()) {
@@ -221,7 +221,7 @@ void PlayerController::play()
         transferTo(preferred.isEmpty() ? m_devices.first().id : preferred);
         return;
     }
-    if (m_state) {   // оптимистично: сразу показываем «играет»
+    if (m_state) {   // optimistic: show "playing" right away
         m_state->progressMs = progressMs();
         m_state->isPlaying = true;
         applyState(m_state);
@@ -233,12 +233,12 @@ bool PlayerController::pickTargetDevice(QString *deviceId)
 {
     deviceId->clear();
     if (m_state)
-        return true;   // есть активное устройство — играем там
+        return true;   // there is an active device: play there
     if (m_devices.isEmpty()) {
         if (!m_preferredDeviceName.isEmpty())
-            return false;   // «своё» устройство запускается — вызывающий отложит команду
-        setError(QStringLiteral("Нет устройств Spotify Connect: подождите, пока запустится "
-                                "Spotify в фоне, или откройте Spotify на телефоне."));
+            return false;   // "our own" device is starting: the caller will defer the command
+        setError(QStringLiteral("No Spotify Connect devices: wait until Spotify starts "
+                                "in the background, or open Spotify on your phone."));
         return false;
     }
     const QString preferred = preferredDeviceId();
@@ -266,7 +266,7 @@ void PlayerController::playTracks(const QStringList &uris, int index)
         deferUntilDevice([=, this] { playTracks(uris, index); });
         return;
     }
-    // Spotify принимает за раз ограниченный список: берём окно вокруг выбранного трека.
+    // Spotify accepts a limited list at once: take a window around the selected track.
     constexpr int kWindow = 100;
     const int start = qBound(0, index - kWindow / 2, qMax(0, int(uris.size()) - kWindow));
     m_api.playUris(uris.mid(start, kWindow), index - start, deviceId, this,
@@ -276,7 +276,7 @@ void PlayerController::playTracks(const QStringList &uris, int index)
 void PlayerController::pause()
 {
     if (m_state) {
-        m_state->progressMs = progressMs();   // запомнить, где остановились
+        m_state->progressMs = progressMs();   // remember where we stopped
         m_state->isPlaying = false;
         applyState(m_state);
     }
@@ -285,8 +285,8 @@ void PlayerController::pause()
 
 void PlayerController::next()
 {
-    // Оптимистично: новый трек начнётся с начала — сразу обнуляем полоску.
-    // Название узнаем только из ответа Spotify (через ~0.25 с).
+    // Optimistic: the new track starts from the beginning, so reset the bar right away.
+    // We learn the title only from the Spotify response (in ~0.25 s).
     if (m_state) {
         m_state->progressMs = 0;
         applyState(m_state);
@@ -311,7 +311,7 @@ void PlayerController::seek(int positionMs)
 void PlayerController::setVolume(int percent)
 {
     if (volume() < 0)
-        return;   // устройство не даёт менять громкость — не шлём заведомо неудачную команду
+        return;   // the device does not allow volume changes: do not send a command that is bound to fail
     m_state->device.volumePercent = qBound(0, percent, 100);
     emit stateChanged();
     m_api.setVolume(percent, this, [this](const ApiError &e) { onCommandFinished(e); });
@@ -320,8 +320,8 @@ void PlayerController::setVolume(int percent)
 void PlayerController::setShuffle(bool on)
 {
     if (!m_state)
-        return;   // нечего перемешивать — нигде не играет
-    m_state->shuffle = on;   // оптимистично
+        return;   // nothing to shuffle: nothing is playing anywhere
+    m_state->shuffle = on;   // optimistic
     emit stateChanged();
     m_api.setShuffle(on, this, [this](const ApiError &e) { onCommandFinished(e); });
 }
@@ -367,24 +367,24 @@ void PlayerController::onCommandFinished(const ApiError &error)
     if (!error.isError()) {
         setError({});
     } else if (error.httpStatus == 404) {
-        setError(QStringLiteral("Нет активного устройства: включите Spotify на телефоне или "
-                                "компьютере, или выберите устройство в списке."));
+        setError(QStringLiteral("No active device: start Spotify on your phone or "
+                                "computer, or choose a device in the list."));
     } else if (error.httpStatus == 403) {
-        // Например, «назад» на первом треке или команда без Premium.
-        setError(QStringLiteral("Spotify не разрешил команду: %1").arg(error.message));
+        // For example, "previous" on the first track or a command without Premium.
+        setError(QStringLiteral("Spotify did not allow the command: %1").arg(error.message));
     } else {
         setError(error.message);
     }
-    // В любом случае — перепроверить настоящее состояние (и откатить оптимистичное, если не вышло).
-    // Дважды: быстро (обычно Spotify уже успел) и через секунду — на случай, если не успел.
+    // In any case, re-check the real state (and roll back the optimistic one if it failed).
+    // Twice: quickly (Spotify has usually applied it by then) and after a second, in case it had not.
     refreshSoon();
     m_followUpTimer.start();
 }
 
 bool PlayerController::deferUntilDevice(std::function<void()> command)
 {
-    // Откладываем, только если «своё» устройство действительно ожидается (Spotify в фоне
-    // запускается). Иначе ждать нечего — пусть команда покажет обычную ошибку.
+    // Defer only if "our own" device is really expected (Spotify is starting in the
+    // background). Otherwise there is nothing to wait for: let the command show the usual error.
     if (m_preferredDeviceName.isEmpty() || !m_devices.isEmpty())
         return false;
     setError({});
@@ -397,8 +397,8 @@ void PlayerController::setPendingCommand(std::function<void()> command)
     const bool wasWaiting = bool(m_pendingCommand);
     m_pendingCommand = std::move(command);
     if (m_pendingCommand) {
-        m_pendingTimeout.start();                 // повторная команда продлевает ожидание
-        m_pollTimer.setInterval(kPendingPollMs);  // чаще спрашиваем — быстрее заметим устройство
+        m_pendingTimeout.start();                 // a repeated command extends the wait
+        m_pollTimer.setInterval(kPendingPollMs);  // ask more often to notice the device sooner
         refreshSoon();
     } else {
         m_pendingTimeout.stop();
@@ -410,7 +410,7 @@ void PlayerController::setPendingCommand(std::function<void()> command)
 
 void PlayerController::refreshSoon()
 {
-    m_refreshSoonTimer.start();   // повторный start() просто перезапускает отсчёт — запросы не копятся
+    m_refreshSoonTimer.start();   // calling start() again just restarts the countdown, requests do not pile up
 }
 
 void PlayerController::setError(const QString &message)

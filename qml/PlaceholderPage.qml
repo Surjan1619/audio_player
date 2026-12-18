@@ -1,6 +1,6 @@
 import QtQuick
 
-// Заглушка для разделов, которые появятся позже (например, «Поиск» — этап 9).
+// Placeholder for sections that will come later.
 Item {
     id: page
     property string iconName: "search"

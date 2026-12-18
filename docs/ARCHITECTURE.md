@@ -1,280 +1,281 @@
-# Архитектура
+# Architecture
 
-Коротко: **C++ отвечает за данные и сеть, QML — за то, как это выглядит.**
-UI ничего не знает про HTTP, а сетевой код ничего не знает про кнопки.
+In short: **C++ handles the data and the network, QML handles how it looks.**
+The UI knows nothing about HTTP, and the network code knows nothing about buttons.
 
-## Почему QML, а не Qt Widgets + QPropertyAnimation
+## Why QML and not Qt Widgets + QPropertyAnimation
 
-| | Qt Widgets + QPropertyAnimation | **Qt Quick (QML)** ← выбрано |
+| | Qt Widgets + QPropertyAnimation | **Qt Quick (QML)** ← chosen |
 |---|---|---|
-| Анимации | вручную, каждая — объект в C++ | встроены в язык: `Behavior on x { NumberAnimation {} }` |
-| Рисование | CPU (QPainter) | GPU (scene graph), 60 fps без усилий |
-| Свой дизайн | стили QSS ограничены | любой вид: тени, размытие, градиенты |
-| Логика | C++ | всё равно C++ (QML — только «внешний вид») |
+| Animations | by hand, each one a C++ object | built into the language: `Behavior on x { NumberAnimation {} }` |
+| Rendering | CPU (QPainter) | GPU (scene graph), 60 fps effortlessly |
+| Custom design | QSS styles are limited | any look: shadows, blur, gradients |
+| Logic | C++ | still C++ (QML is only the "look") |
 
-Нам нужен «красивый собственный дизайн с плавными анимациями» — ровно то, для чего сделан QML.
-Логику пишем на C++, в QML только раскладка и анимации. `QApplication` (из Widgets) всё же
-используем — ради `QSystemTrayIcon` и меню трея.
+We want a "beautiful custom design with smooth animations", which is exactly what QML is made for.
+The logic is written in C++; QML holds only layout and animations. `QApplication` (from Widgets) is still
+used, for `QSystemTrayIcon` and the tray menu.
 
-## Модули
+## Modules
 
 ```
 audio_player/
 ├── CMakeLists.txt
 ├── src/
-│   ├── main.cpp                 точка входа: приложение, трей, QML-движок   (этап 1)
-│   ├── tray/TrayIcon            иконка в трее и её меню                     (этап 1, 7)
-│   ├── core/Settings            настройки (QSettings), client_id            (этап 2)
-│   ├── core/TokenStore          токены в системном keyring (QtKeychain)     (этап 2)
-│   ├── spotify/SpotifyAuth      OAuth 2.0 + PKCE, обновление токена         (этап 3)
-│   ├── spotify/SpotifyApi       HTTP-запросы к api.spotify.com              (этап 4)
-│   ├── spotify/Models           struct Track, Album, Device, PlaybackState  (этап 4)
-│   ├── player/PlayerController  play/pause/next, опрос состояния            (этап 5)
-│   ├── player/LibrespotProcess  запуск librespot как Connect-девайса        (этап 5)
-│   ├── player/SpotifyClientProcess  официальный Spotify в фоне (запасной)  (этап 5)
-│   ├── library/ListModels       QAbstractListModel: плейлисты, треки        (этап 6)
-│   ├── library/LibraryController  плейлисты, «Любимые», альбомы; «играть с трека» (этап 6)
-│   ├── library/SearchController   поиск: debounce, недавние запросы         (этап 9)
-│   ├── core/CachingNetworkFactory  дисковый кэш обложек для QML            (этап 6)
-│   ├── core/CoverColor          «главный цвет» обложки для фона и свечения  (этап 8)
-│   ├── core/SingleInstance      одна копия программы (QLocalServer)        (этап 7)
-│   ├── core/UnixSignals         Ctrl+C / SIGTERM → штатный выход           (этап 7)
-│   ├── platform/TopBarController  место панели вверху, маска окна         (этап 7)
-│   └── platform/MprisService    MPRIS: меню GNOME и медиаклавиши (D-Bus)   (этап 7)
+│   ├── main.cpp                 entry point: application, tray, QML engine    (stage 1)
+│   ├── tray/TrayIcon            tray icon and its menu                        (stages 1, 7)
+│   ├── core/Settings            settings (QSettings), client_id               (stage 2)
+│   ├── core/TokenStore          tokens in the system keyring (QtKeychain)     (stage 2)
+│   ├── spotify/SpotifyAuth      OAuth 2.0 + PKCE, token refresh               (stage 3)
+│   ├── spotify/SpotifyApi       HTTP requests to api.spotify.com              (stage 4)
+│   ├── spotify/Models           struct Track, Album, Device, PlaybackState    (stage 4)
+│   ├── player/PlayerController  play/pause/next, state polling                (stage 5)
+│   ├── player/LibrespotProcess  running librespot as a Connect device         (stage 5)
+│   ├── player/SpotifyClientProcess  official Spotify in the background (fallback) (stage 5)
+│   ├── library/ListModels       QAbstractListModel: playlists, tracks         (stage 6)
+│   ├── library/LibraryController  playlists, "Liked Songs", albums; "play from track" (stage 6)
+│   ├── library/SearchController   search: debounce, recent queries            (stage 9)
+│   ├── core/CachingNetworkFactory  disk cache of covers for QML               (stage 6)
+│   ├── core/CoverColor          the "main colour" of a cover for backgrounds and glow (stage 8)
+│   ├── core/FrameMonitor        stutter detector (--debug-frames)             (stage 8)
+│   ├── core/SingleInstance      a single program instance (QLocalServer)      (stage 7)
+│   ├── core/UnixSignals         Ctrl+C / SIGTERM → graceful exit              (stage 7)
+│   ├── platform/TopBarController  top bar placement, window mask              (stage 7)
+│   └── platform/MprisService    MPRIS: GNOME menu and media keys (D-Bus)      (stage 7)
 └── qml/
-    ├── Main.qml                 окно: вход ↔ интерфейс, навигация, всплывающие ошибки
-    ├── Theme.qml                синглтон: цвета, шрифты, отступы, длительности анимаций
-    ├── Sidebar.qml, PlayerBar.qml           боковая панель и нижний плеер-бар
+    ├── Main.qml                 window: login ↔ interface, navigation, pop-up errors
+    ├── Theme.qml                singleton: colours, fonts, spacing, animation durations
+    ├── Sidebar.qml, PlayerBar.qml           sidebar and bottom player bar
     ├── HomePage, LibraryPage, PlaylistPage, SearchPage, StatusPage, LoginPage, PlaceholderPage
-    ├── Icon, IconButton, SeekBar, CoverImage, Equalizer   мелкие компоненты
-    └── TopBar.qml               компактная панель вверху экрана             (этап 7)
+    ├── Icon, IconButton, SeekBar, CoverImage, CrossfadeCover, Equalizer   small components
+    └── TopBar.qml               compact bar at the top of the screen          (stage 7)
 ```
 
-## Главное окно (этап 6)
+## Main window (stage 6)
 
 ```
 ┌──────────────┬──────────────────────────────────────────────┐
 │ Sidebar      │  StackView: HomePage / LibraryPage /          │
-│  Главная     │             PlaylistPage / StatusPage         │
-│  Поиск       │  (смена страницы — StackView.replace          │
-│  Библиотека  │   с анимацией проявления)                     │
-│  Плейлисты…  │                                              │
+│  Home        │             PlaylistPage / StatusPage         │
+│  Search      │  (page change: StackView.replace              │
+│  Library     │   with a fade-in animation)                   │
+│  Playlists…  │                                              │
 ├──────────────┴──────────────────────────────────────────────┤
-│ PlayerBar: обложка, название │ ⏮ ▶ ⏭ + прогресс │ устройства, громкость │
+│ PlayerBar: cover, title │ ⏮ ▶ ⏭ + progress │ devices, volume │
 └─────────────────────────────────────────────────────────────┘
 ```
 
-- **Theme.qml** — синглтон: все цвета и размеры в одном месте. Регистрируется в CMake
-  (`QT_QML_SINGLETON_TYPE`), в QML доступен как `Theme.accent`.
-- **Иконки** — векторные (`Icon.qml`: `Shape` + `PathSvg`, пути Material Icons), а не эмодзи:
-  чёткие в любом размере и любого цвета.
-- **Скруглённые обложки** — `MultiEffect` с маской (`CoverImage.qml`).
-- **Списки** — `QAbstractListModel` (`library/ListModels`): ListView создаёт делегаты только для
-  видимых строк и при дозагрузке перерисовывает только новые. Треки и плейлисты грузятся
-  страницами (`Page<T>` в Models.h, поле `next`), строки появляются по мере прихода.
-- **Играть с трека** — `PUT /me/player/play` с `context_uri` плейлиста и `offset.uri` трека:
-  дальше Spotify сам идёт по плейлисту. У «Любимых треков» нет context_uri — передаём список `uris`.
-- **Кэш обложек** — `QQmlNetworkAccessManagerFactory` + `QNetworkDiskCache`
-  (`~/.cache/audio_player/audio_player/covers`, до 200 МБ).
-- **Стиль Controls «Basic»** — задаётся в main.cpp: его можно перерисовать полностью.
-- **Снимок окна для проверки дизайна**: `./build/audio_player --screenshot shot.png --screenshot-page playlist`
-  (также `search:<запрос>` и `search-album:<запрос>` — поиск и первый найденный альбом).
-- **Цвет из обложки** — `CoverColor` (C++, `QML_ELEMENT`): обложка через тот же дисковый кэш,
-  уменьшение до 48×48, вес пикселя = насыщенность × яркость², побеждает оттенок с наибольшим весом;
-  результат подгоняется под тёмную тему. В QML: `CoverColor { id: c; source: url }` → `c.color`.
+- **Theme.qml** is a singleton: all colours and sizes in one place. It is registered in CMake
+  (`QT_QML_SINGLETON_TYPE`) and available in QML as `Theme.accent`.
+- **Icons** are vector (`Icon.qml`: `Shape` + `PathSvg`, Material Icons paths), not emoji:
+  sharp at any size and in any colour.
+- **Rounded covers**: `MultiEffect` with a mask (`CoverImage.qml`).
+- **Lists**: `QAbstractListModel` (`library/ListModels`): ListView creates delegates only for
+  visible rows and redraws only the new ones when more rows load. Tracks and playlists load
+  in pages (`Page<T>` in Models.h, the `next` field), rows appear as they arrive.
+- **Play from a track**: `PUT /me/player/play` with the playlist's `context_uri` and the track's `offset.uri`:
+  Spotify then continues through the playlist by itself. "Liked Songs" has no context_uri, so a list of `uris` is passed.
+- **Cover cache**: `QQmlNetworkAccessManagerFactory` + `QNetworkDiskCache`
+  (`~/.cache/audio_player/audio_player/covers`, up to 200 MB).
+- **The "Basic" Controls style** is set in main.cpp: it can be fully restyled.
+- **Window screenshot for checking the design**: `./build/audio_player --screenshot shot.png --screenshot-page playlist`
+  (also `search:<query>` and `search-album:<query>`: search and the first album found).
+- **Colour from the cover**: `CoverColor` (C++, `QML_ELEMENT`): the cover goes through the same disk cache,
+  is scaled down to 48×48, a pixel's weight = saturation × brightness², the hue with the largest weight wins;
+  the result is adjusted to the dark theme. In QML: `CoverColor { id: c; source: url }` → `c.color`.
 
-## Интеграция с рабочим столом (этап 7)
+## Desktop integration (stage 7)
 
-- **Одна копия** — `SingleInstance`: первая копия слушает локальный сокет
-  `audio_player-<uid>-<дисплей>`, вторая подключается, шлёт `show` и выходит. Тестовые копии
-  (`--screenshot`, `--new-instance`, другой `DISPLAY`) работают рядом.
-- **Ctrl+C** — `UnixSignals`: обработчик сигнала пишет байт в `socketpair`, `QSocketNotifier`
-  превращает его в Qt-сигнал → `QCoreApplication::quit()` → деструкторы закрывают свой Spotify.
-- **MPRIS** — `MprisService` регистрирует `org.mpris.MediaPlayer2.audio_player` (адаптеры
-  `QDBusAbstractAdaptor`: свойства и методы становятся D-Bus-интерфейсом). Если на шине есть
-  `org.mpris.MediaPlayer2.spotify` (официальный клиент), наш снимается (`QDBusServiceWatcher`).
-- **Трей** — что играет в подсказке и меню, ⏮ ⏯ ⏭.
-- **Горячие клавиши окна** — `Shortcut` в Main.qml (пробел, Ctrl+←/→, Shift+←/→, Ctrl+↑/↓,
-  Ctrl+S, Ctrl+R, Ctrl+F). Поле ввода само забирает печатные клавиши, поэтому пробел в поиске — пробел.
+- **Single instance**: `SingleInstance`: the first copy listens on the local socket
+  `audio_player-<uid>-<display>`, the second one connects, sends `show` and exits. Test copies
+  (`--screenshot`, `--new-instance`, another `DISPLAY`) run alongside.
+- **Ctrl+C**: `UnixSignals`: the signal handler writes a byte into a `socketpair`, a `QSocketNotifier`
+  turns it into a Qt signal → `QCoreApplication::quit()` → the destructors close our Spotify.
+- **MPRIS**: `MprisService` registers `org.mpris.MediaPlayer2.audio_player` (`QDBusAbstractAdaptor`
+  adaptors: properties and methods become a D-Bus interface). If `org.mpris.MediaPlayer2.spotify`
+  (the official client) is on the bus, ours unregisters (`QDBusServiceWatcher`).
+- **Tray**: what is playing in the tooltip and the menu, ⏮ ⏯ ⏭.
+- **Window shortcuts**: `Shortcut` in Main.qml (Space, Ctrl+←/→, Shift+←/→, Ctrl+↑/↓,
+  Ctrl+S, Ctrl+R, Ctrl+F). A text field takes printable keys itself, so Space in search types a space.
 
-### Как проверять без мыши пользователя
+### How to test without the user's mouse
 
-Виртуальный экран со своей мышью: `Xvfb :99 -screen 0 1920x1080x24 &`, затем
-`DISPLAY=:99 QT_QPA_PLATFORM=xcb ./build/audio_player` и `DISPLAY=:99 xdotool …`.
-MPRIS без официального Spotify — на отдельной шине: `dbus-run-session -- …`.
+A virtual screen with its own mouse: `Xvfb :99 -screen 0 1920x1080x24 &`, then
+`DISPLAY=:99 QT_QPA_PLATFORM=xcb ./build/audio_player` and `DISPLAY=:99 xdotool …`.
+MPRIS without the official Spotify: on a separate bus, `dbus-run-session -- …`.
 
-## Кто с кем общается
+## Who talks to whom
 
 ```
                  ┌──────────────────────── C++ ──────────────────────────┐
-  Браузер ◄──────┤ SpotifyAuth ──токен──► SpotifyApi ◄── PlayerController │
-  (вход)         │      │                     │ HTTP            │ сигналы │
+  Browser ◄──────┤ SpotifyAuth ──token──► SpotifyApi ◄── PlayerController │
+  (login)        │      │                     │ HTTP            │ signals │
                  │ TokenStore          api.spotify.com            ▼         │
                  │ (keyring)                  │ Connect   trackChanged, … │
                  │                            ▼                           │
-                 │          librespot / официальный клиент (звук)         │
+                 │          librespot / official client (audio)           │
                  └──────────────────────────────────────┬─────────────────┘
-                                                        │ Q_PROPERTY / сигналы
+                                                        │ Q_PROPERTY / signals
                        ┌─────────────── QML ────────────▼─────────┐
                        │   Main.qml       TopBar.qml     TrayIcon │
                        └──────────────────────────────────────────┘
 ```
 
-Главное правило Qt: **объекты общаются сигналами и слотами**. `PlayerController` не вызывает
-UI напрямую — он испускает `trackChanged()`, а Main.qml, TopBar.qml и трей сами на это реагируют.
-Поэтому добавить ещё один «экран» (например MPRIS) можно, не трогая плеер.
+The main Qt rule: **objects talk through signals and slots**. `PlayerController` does not call
+the UI directly: it emits `trackChanged()`, and Main.qml, TopBar.qml and the tray react to it themselves.
+So another "screen" (such as MPRIS) can be added without touching the player.
 
-## Поток: нажатие «Next»
+## Flow: pressing "Next"
 
-1. Кнопка в QML: `onClicked: Player.next()`
+1. A button in QML: `onClicked: Player.next()`
 2. `PlayerController::next()` → `SpotifyApi` → `POST /v1/me/player/next`
-3. Сервер Spotify командует активному устройству (librespot или официальный клиент) переключить трек
-4. Ближайший опрос `GET /v1/me/player` приносит новый трек
-5. `PlayerController` видит, что id трека изменился → `emit trackChanged()`
-6. QML-привязки (`text: Player.track.title`) обновляются сами, анимация меняет обложку
+3. The Spotify server tells the active device (librespot or the official client) to switch tracks
+4. The next poll of `GET /v1/me/player` brings the new track
+5. `PlayerController` sees that the track id changed → `emit trackChanged()`
+6. QML bindings (`text: Player.track.title`) update themselves, an animation changes the cover
 
-## Авторизация: OAuth 2.0 Authorization Code + PKCE
+## Authorization: OAuth 2.0 Authorization Code + PKCE
 
 ```
- программа                              браузер                accounts.spotify.com
-    │ 1. code_verifier  = случайная строка
+ program                                browser                accounts.spotify.com
+    │ 1. code_verifier  = random string
     │    code_challenge = base64url(sha256(code_verifier))
-    │ 2. поднять HTTP-сервер на 127.0.0.1:8888
-    │ 3. открыть /authorize?client_id&code_challenge&redirect_uri ──►  вход, «Разрешить»
+    │ 2. start an HTTP server on 127.0.0.1:8888
+    │ 3. open /authorize?client_id&code_challenge&redirect_uri ──►  login, "Allow"
     │ 4. ◄────────── redirect: http://127.0.0.1:8888/callback?code=XYZ ──┘
     │ 5. POST /api/token  (code + code_verifier) ───────────────────────────────────►
-    │ 6. ◄──────────────────────────────── access_token (1 час) + refresh_token
+    │ 6. ◄──────────────────────────────── access_token (1 hour) + refresh_token
 ```
 
-- **Client secret не нужен** — в этом смысл PKCE для десктоп-программ: секрет из бинарника всё равно
-  можно достать, поэтому вместо него каждый раз генерируется одноразовый `code_verifier`.
-- `client_id` не секретный, но хранится в `~/.config/audio_player/`, а не в репозитории.
-- `refresh_token` — фактически пароль к аккаунту → только keyring; никогда в файл, лог или git.
-- Qt даёт это готовым: `QOAuth2AuthorizationCodeFlow` (PKCE по умолчанию с Qt 6.8) + `QOAuthHttpServerReplyHandler`.
+- **No client secret is needed**: that is the point of PKCE for desktop programs. A secret could be
+  extracted from the binary anyway, so a one-time `code_verifier` is generated each time instead.
+- `client_id` is not secret, but it is stored in `~/.config/audio_player/`, not in the repository.
+- `refresh_token` is effectively the account password → keyring only; never in a file, a log or git.
+- Qt provides this ready-made: `QOAuth2AuthorizationCodeFlow` (PKCE by default since Qt 6.8) + `QOAuthHttpServerReplyHandler`.
 
-## Звук: откуда он берётся (честно об ограничениях)
+## Audio: where it comes from (honestly about the limitations)
 
-Spotify Web API **не отдаёт аудио** — он только командует устройствами Spotify Connect.
-Значит, где-то должен работать «настоящий» клиент Spotify:
+The Spotify Web API **does not serve audio**: it only commands Spotify Connect devices.
+So a "real" Spotify client has to run somewhere:
 
-| Вариант | Как | Плюсы | Минусы |
+| Option | How | Pros | Cons |
 |---|---|---|---|
-| **A. Пульт** (по умолчанию) | управляем уже запущенным официальным клиентом / телефоном / колонкой | полностью в рамках API, ничего ставить не надо | без запущенного клиента звука нет |
-| **B. librespot** (сделано, включается сам, если установлен) | программа запускает `librespot` (open-source Connect-девайс на Rust) и переключает воспроизведение на него | полностью свой плеер, официальный клиент не нужен | неофициальный, может сломаться при изменениях протокола Spotify |
-| B'. spotifyd | демон поверх librespot | то же, но как системный сервис | то же |
-| ✗ Web Playback SDK | только браузер (JS + Widevine DRM) | — | в Qt без встроенного Chromium не работает |
+| **A. Remote** (default) | control an already running official client / phone / speaker | fully within the API, nothing to install | no audio without a running client |
+| **B. librespot** (done, turns on by itself if installed) | the program runs `librespot` (an open-source Connect device in Rust) and moves playback to it | a fully own player, no official client needed | unofficial, may break when the Spotify protocol changes |
+| B'. spotifyd | a daemon on top of librespot | the same, but as a system service | the same |
+| ✗ Web Playback SDK | browser only (JS + Widevine DRM) | — | does not work in Qt without an embedded Chromium |
 
-Общие ограничения:
-- **Нужен Spotify Premium** — команды `/me/player/*` и librespot работают только с Premium.
-  Читать плейлисты/искать можно и без него.
-- **DRM**: аудиопотоки зашифрованы; мы их не сохраняем и не перекодируем. librespot проигрывает поток
-  так же, как официальный клиент, без записи на диск.
-- **Developer Terms / ToS**: Spotify запрещает скачивать/кэшировать контент и делать продукт,
-  заменяющий Spotify для других людей. Личный «пульт» на Web API — нормальное применение.
-  librespot — серая зона (неофициальный клиент), поэтому он опция, а не обязательная часть.
-- **Режим разработки**: новое приложение в Developer Dashboard работает только для пользователей,
-  явно добавленных в его настройках. Для себя — достаточно. Правила Spotify меняются —
-  сверяйся с https://developer.spotify.com/documentation/web-api перед этапом 3.
-- Web API не присылает события → состояние приходится **опрашивать** (раз в 1–2 с) и следить за лимитом (ответ 429).
+General limitations:
+- **Spotify Premium is required**: the `/me/player/*` commands and librespot work only with Premium.
+  Reading playlists and searching work without it.
+- **DRM**: audio streams are encrypted; we neither save nor re-encode them. librespot plays the stream
+  the same way the official client does, without writing it to disk.
+- **Developer Terms / ToS**: Spotify forbids downloading/caching content and building a product
+  that replaces Spotify for other people. A personal "remote" on the Web API is a normal use.
+  librespot is a grey area (an unofficial client), so it is an option, not a required part.
+- **Development mode**: a new app in the Developer Dashboard works only for users
+  explicitly added in its settings. That is enough for yourself. Spotify's rules change:
+  check https://developer.spotify.com/documentation/web-api before stage 3.
+- The Web API does not push events → the state has to be **polled** (every 1–2 s), watching the rate limit (429 response).
 
-### Как устроен вариант B в коде
+### How option B is implemented
 
 ```
-SpotifyAuth ──вошли──► LibrespotProcess::start()
+SpotifyAuth ──logged in──► LibrespotProcess::start()
                           │ QProcess: ~/.cargo/bin/librespot --name "Audio Player (<host>)"
                           │           --backend pulseaudio --disable-audio-cache --disable-discovery
-                          │           --enable-oauth  (первый раз сам открывает браузер для входа)
+                          │           --enable-oauth  (the first time it opens the browser to log in)
                           ▼
-                 librespot входит в Spotify ──► «Authenticated as …» ──► state = Running
-                          │ сохраняет ~/.cache/audio_player/audio_player/librespot/credentials.json
+                 librespot logs in to Spotify ──► "Authenticated as …" ──► state = Running
+                          │ saves ~/.cache/audio_player/audio_player/librespot/credentials.json
                           ▼
-PlayerController видит «Audio Player (<host>)» в /me/player/devices
-                          └──► transferPlayback(id, play=false) — если нигде больше ничего не играет
+PlayerController sees "Audio Player (<host>)" in /me/player/devices
+                          └──► transferPlayback(id, play=false), if nothing else is playing anywhere
 ```
 
-Если librespot падает — перезапуск с паузой 1, 2, 4, 8 с; после 5 падений подряд сдаёмся и показываем ошибку.
-Вход у librespot свой (браузер, один раз), а не наш токен: учётные данные из токена стороннего
-приложения Spotify не пускает в Connect (`INVALID_CREDENTIALS`). Если сохранённый вход отклонён —
-удаляем `credentials.json`, и следующий запуск снова попросит войти в браузере.
+If librespot crashes, it is restarted after a 1, 2, 4, 8 s pause; after 5 crashes in a row we give up and show an error.
+librespot has its own login (browser, once), not our token: Spotify does not let credentials from a third-party
+app's token into Connect (`INVALID_CREDENTIALS`). If the saved login is rejected,
+`credentials.json` is deleted, and the next start asks to log in through the browser again.
 
-**Известная проблема:** некоторым аккаунтам Spotify отказывает в ключах расшифровки для librespot
-(`error audio key 0 1`, librespot issue #1649; проверено на аккаунте автора в декабре 2026). Тогда ни один
-трек не играет. После 3 таких отказов подряд `LibrespotProcess` останавливает librespot и выключает его в
-настройках; программа остаётся пультом (вариант A). Включить снова: `--enable-librespot`.
+**Known issue:** for some accounts Spotify refuses decryption keys to librespot
+(`error audio key 0 1`, librespot issue #1649; reproduced on the author's account in December 2026). Then no
+track plays. After 3 such refusals in a row `LibrespotProcess` stops librespot and disables it in the
+settings; the program stays a remote (option A). Re-enable: `--enable-librespot`.
 
-**Запасной путь — официальный клиент в фоне** (`src/player/SpotifyClientProcess.*`). Если librespot не
-установлен, выключен или упал, `main.cpp` запускает установленный `/usr/bin/spotify` и указывает
-`PlayerController` на устройство с именем компьютера — туда и переносится воспроизведение. Звук играет
-официальный клиент (в рамках правил Spotify), управление — наше окно. Цена: +300–600 МБ памяти (Chromium).
-Флаг `--minimized` на Linux не работает, поэтому окно сворачивается через `xdotool`, если он установлен
-(Spotify идёт через XWayland). Spotify, запущенный пользователем, не трогаем; запущенный нами — закрываем при выходе.
+**Fallback: the official client in the background** (`src/player/SpotifyClientProcess.*`). If librespot is not
+installed, disabled or crashed, `main.cpp` starts the installed `/usr/bin/spotify` and points
+`PlayerController` at the device named after the computer, where playback is moved. The audio is played by the
+official client (within Spotify's rules), control is our window. The price: +300–600 MB of memory (Chromium).
+The `--minimized` flag does not work on Linux, so the window is minimized with `xdotool` if it is installed
+(Spotify runs through XWayland). A Spotify started by the user is left alone; one started by us is closed on exit.
 
-## Wayland и верхняя панель
+## Wayland and the top bar
 
-Текущая система: **Ubuntu 26.04, GNOME 50, Wayland**. Это важно:
+The current system: **Ubuntu 26.04, GNOME 50, Wayland**. This matters:
 
-- На Wayland программа **не может сама поставить окно в точку (0,0)** и «поверх всех» — решает композитор.
-- Для панелей есть протокол **wlr-layer-shell** (библиотека `LayerShellQt`). Его поддерживают KDE, Sway,
-  Hyprland — **но не GNOME**.
-- Трей: в Ubuntu включено расширение `ubuntu-appindicators`, поэтому `QSystemTrayIcon` показывается.
-  В «чистом» GNOME без этого расширения трея нет.
+- On Wayland a program **cannot place its window at (0,0)** or "above all" by itself: the compositor decides.
+- For panels there is the **wlr-layer-shell** protocol (the `LayerShellQt` library). KDE, Sway and
+  Hyprland support it, **but GNOME does not**.
+- Tray: Ubuntu has the `ubuntu-appindicators` extension enabled, so `QSystemTrayIcon` is shown.
+  Plain GNOME without this extension has no tray.
 
-План для TopBar:
-1. `TopBarPlacement` при старте смотрит `XDG_SESSION_TYPE`/`XDG_CURRENT_DESKTOP`.
-2. Есть layer-shell (KDE, wlroots) → настоящая панель: якорь сверху, резервирует место.
-3. GNOME → TopBar через **XWayland**: платформа Qt одна на процесс, поэтому либо весь процесс запускается
-   с `QT_QPA_PLATFORM=xcb`, либо TopBar — отдельный маленький процесс. На XWayland работают `move(0,0)`
-   и `Qt::WindowStaysOnTopHint`.
-4. Плюс **MPRIS**: GNOME сам рисует медиа-виджет в меню часов верхней панели и обрабатывает медиаклавиши.
-   Это бесплатно даёт «управление из верхней полосы» самым родным способом.
-5. Позже, по желанию, — своё GNOME Shell расширение с кнопками прямо в системной панели, говорящее с нами по D-Bus.
+The plan for the TopBar:
+1. At startup `TopBarPlacement` looks at `XDG_SESSION_TYPE`/`XDG_CURRENT_DESKTOP`.
+2. layer-shell available (KDE, wlroots) → a real panel: anchored at the top, reserves space.
+3. GNOME → the TopBar through **XWayland**: Qt has one platform per process, so either the whole process runs
+   with `QT_QPA_PLATFORM=xcb`, or the TopBar is a separate small process. On XWayland `move(0,0)`
+   and `Qt::WindowStaysOnTopHint` work.
+4. Plus **MPRIS**: GNOME itself draws a media widget in the clock menu of the top bar and handles media keys.
+   That gives "control from the top bar" for free, in the most native way.
+5. Later, optionally, our own GNOME Shell extension with buttons right in the system bar, talking to us over D-Bus.
 
-### Как сделано сейчас (GNOME)
+### How it is done now (GNOME)
 
-- `TopBarController::shouldUseXWayland()` — до создания `QApplication`: сессия Wayland + GNOME +
-  панель включена + переменная `QT_QPA_PLATFORM` не задана → `QT_QPA_PLATFORM=xcb`. Вся программа
-  работает через XWayland (в GNOME включено `xwayland-native-scaling`, поэтому без размытия).
-  Отменить: `QT_QPA_PLATFORM=wayland ./build/audio_player`.
-- `TopBar.qml` — отдельное `Window` (`transientParent: null`, чтобы не пряталось с главным), флаги
-  `Tool | Frameless | StaysOnTop | DoesNotAcceptFocus | BypassWindowManagerHint`. Последний делает окно
-  override-redirect: GNOME им не управляет — позиция точная, нет уведомления «готово», окно на всех
-  рабочих столах.
-- `TopBarController::attach()` ставит окно по центру верхнего края `QScreen::availableGeometry()`
-  (то есть под полосой GNOME) и переставляет при смене экрана.
-- Окно больше капсулы (запас под раскрытие и тень), поэтому `setMask()` оставляет «осязаемой» только
-  капсулу: при раскрытии маска сразу растёт, при сворачивании — уменьшается после анимации.
-- Три вида: `compact` (капсула), `peek` (уведомление «Сейчас играет» на 3 с после смены трека)
-  и `full` (мини-плеер при наведении; по клику на устройство снизу выезжает список устройств).
-  Размер капсулы — функция `targetSize()` от этих состояний; ширина/высота анимируются `OutBack`
-  (лёгкий «перелёт» — пружина).
-- Мышь по капсуле: колесо — громкость (шаг 5 %, тачпад копится до «щелчка»), правая кнопка — пауза,
-  средняя — следующий трек.
-- Эффекты: `RotationAnimator` для «пластинки», бегущая строка, `RectangularShadow` для тени и
-  цветного свечения, `Shape` с `ConicalGradient` — вращающееся кольцо, `ParticleSystem` — искры
-  (запускается только на время вспышки), `MultiEffect` — размытая обложка и маска формы капсулы,
-  `CrossfadeCover` — плавная смена обложки. Цвет всех эффектов — из обложки (`CoverColor`).
-- Непрерывные анимации работают только пока панель видна и музыка играет. Замер на Xvfb
-  со всеми эффектами: кадр панели в среднем 1,9 мс.
+- `TopBarController::shouldUseXWayland()`, before `QApplication` is created: a Wayland session + GNOME +
+  the bar enabled + `QT_QPA_PLATFORM` not set → `QT_QPA_PLATFORM=xcb`. The whole program
+  runs through XWayland (GNOME has `xwayland-native-scaling` enabled, so there is no blur).
+  To undo: `QT_QPA_PLATFORM=wayland ./build/audio_player`.
+- `TopBar.qml` is a separate `Window` (`transientParent: null`, so it does not hide with the main one), with the flags
+  `Tool | Frameless | StaysOnTop | DoesNotAcceptFocus | BypassWindowManagerHint`. The last one makes the window
+  override-redirect: GNOME does not manage it, so the position is exact, there is no "is ready" notification, and the window is on all
+  workspaces.
+- `TopBarController::attach()` places the window at the centre of the top edge of `QScreen::availableGeometry()`
+  (that is, below the GNOME bar) and repositions it when the screen changes.
+- The window is larger than the capsule (room for expanding and the shadow), so `setMask()` keeps only the
+  capsule "tangible": when expanding the mask grows at once, when collapsing it shrinks after the animation.
+- Three modes: `compact` (the capsule), `peek` (a "Now playing" notification for 3 s after a track change)
+  and `full` (a mini player on hover; clicking the device slides out the device list below).
+  The capsule size is the function `targetSize()` of these states; width/height are animated with `OutBack`
+  (a slight overshoot, like a spring).
+- Mouse on the capsule: wheel controls the volume (5 % steps, touchpad input accumulates up to a "notch"), right button pauses,
+  middle button skips to the next track.
+- Effects: `RotationAnimator` for the "vinyl", scrolling text, `RectangularShadow` for the shadow and the
+  coloured glow, a `Shape` with a `ConicalGradient` for the spinning ring, a `ParticleSystem` for sparks
+  (runs only during a flash), `MultiEffect` for the blurred cover and the capsule shape mask,
+  `CrossfadeCover` for the smooth cover change. The colour of all effects comes from the cover (`CoverColor`).
+- Continuous animations run only while the bar is visible and music is playing. Measured on Xvfb
+  with all effects: a bar frame takes 1.9 ms on average.
 
-### Почему без vsync (главная причина тормозов панели)
+### Why no vsync (the main cause of the bar stutter)
 
-XWayland придерживает кадры X11-окна, которого не видно (закрыто другими окнами или свёрнуто):
-подтверждение вывода приходит раз в секунду. Qt с vsync ждёт его в потоке отрисовки, а основной
-поток ждёт поток отрисовки — и вся программа, вместе с панелью, замирает на секунду, раз в секунду.
-Датчик рывков на реальном GNOME показывал кадры главного окна ровно по 1000 мс; тестовое окно,
-накрытое другим окном, — то же самое (альфа-канал не помогает). Поэтому в XWayland внутри
-Wayland-сессии `main.cpp` ставит `QSurfaceFormat::setSwapInterval(0)`: кадр не ждёт, темп анимаций
-Qt держит сам (~100 кадров/с, как и с vsync). Вернуть vsync: `AUDIO_PLAYER_VSYNC=1`.
+XWayland holds back the frames of an X11 window that is not visible (covered by other windows or minimized):
+the presentation confirmation arrives once a second. Qt with vsync waits for it on the render thread, the GUI
+thread waits for the render thread, and the whole program, the bar included, freezes for a second, once a second.
+The stutter detector on real GNOME showed main window frames of exactly 1000 ms; a test window
+covered by another window did the same (an alpha channel does not help). So for XWayland inside a
+Wayland session `main.cpp` sets `QSurfaceFormat::setSwapInterval(0)`: a frame does not wait, and Qt paces
+the animations itself (~100 fps, as with vsync). Restore vsync: `AUDIO_PLAYER_VSYNC=1`.
 
-### Как искать рывки
+### How to find stutters
 
-`./build/audio_player --debug-frames` (или `AUDIO_PLAYER_DEBUG_FRAMES=1`) пишет в терминал только
-заминки: кадр, который от `beforeSynchronizing` до `frameSwapped` шёл дольше 50 мс (меряется в потоке
-отрисовки), и основной поток, занятый дольше 80 мс. Рядом — состояние главного окна (видно / свёрнуто /
-спрятано). `--debug-bar-cycle` раскрывает и сворачивает панель каждые 0,7 с — для замеров.
-Снимки видов панели: `--screenshot shot.png --screenshot-page topbar-expanded | topbar-devices | topbar-peek`.
+`./build/audio_player --debug-frames` (or `AUDIO_PLAYER_DEBUG_FRAMES=1`) prints only hitches
+to the terminal, as `[stutter]` lines: a frame that took longer than 50 ms from `beforeSynchronizing` to `frameSwapped`
+(measured on the render thread), and a GUI thread busy for longer than 80 ms. Next to it is the state of the main window
+(visible / minimized / hidden). `--debug-bar-cycle` expands and collapses the bar every 0.7 s, for measurements.
+Screenshots of the bar modes: `--screenshot shot.png --screenshot-page topbar-expanded | topbar-devices | topbar-peek`.
 
-## Потоки выполнения
+## Threads
 
-Всё работает в **одном главном потоке** (event loop Qt). Сеть в Qt асинхронная — запросы не блокируют UI,
-поэтому отдельные потоки не нужны. librespot — отдельный **процесс** (`QProcess`), а не поток.
+Everything runs on **one main thread** (the Qt event loop). Networking in Qt is asynchronous: requests do not block the UI,
+so separate threads are not needed. librespot is a separate **process** (`QProcess`), not a thread.

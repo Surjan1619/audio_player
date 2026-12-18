@@ -14,11 +14,11 @@
 #include <cmath>
 
 namespace {
-constexpr int kSampleSize = 48;   // 48×48 = 2304 пикселя — достаточно, чтобы понять цвет
-constexpr int kHueBuckets = 24;   // оттенки группируем по 15°
+constexpr int kSampleSize = 48;   // 48×48 = 2304 pixels: enough to tell the colour
+constexpr int kHueBuckets = 24;   // hues are grouped in 15° buckets
 }
 
-// ---------------- Алгоритм ----------------
+// ---------------- Algorithm ----------------
 
 QColor CoverColor::dominantColor(const QImage &source)
 {
@@ -28,9 +28,9 @@ QColor CoverColor::dominantColor(const QImage &source)
                                        Qt::SmoothTransformation)
                              .convertToFormat(QImage::Format_RGB32);
 
-    // Для каждой «корзины» оттенков копим вес и сумму цветов.
-    // Вес пикселя = насыщенность × яркость: серые, почти чёрные и почти белые пиксели
-    // (фон, текст на обложке) почти ничего не весят, а яркие цветные — много.
+    // For every hue "bucket" we accumulate a weight and a sum of colours.
+    // Pixel weight = saturation × brightness: grey, almost black and almost white pixels
+    // (background, text on the cover) weigh almost nothing, while bright coloured ones weigh a lot.
     struct Bucket { double weight = 0, r = 0, g = 0, b = 0; };
     std::array<Bucket, kHueBuckets> buckets{};
     double sumR = 0, sumG = 0, sumB = 0;
@@ -45,12 +45,12 @@ QColor CoverColor::dominantColor(const QImage &source)
 
             const float s = c.hsvSaturationF(), v = c.valueF();
             if (s < 0.2f || v < 0.18f)
-                continue;   // серое или почти чёрное — не оттенок
-            const int hue = c.hsvHue();   // -1 для серого, но серые мы уже отсеяли
+                continue;   // grey or almost black: not a hue
+            const int hue = c.hsvHue();   // -1 for grey, but greys are already filtered out
             if (hue < 0)
                 continue;
             Bucket &bucket = buckets[(hue * kHueBuckets) / 360];
-            const double w = double(s) * v * v;   // яркость важнее: тусклые тона хуже смотрятся
+            const double w = double(s) * v * v;   // brightness matters more: dull tones look worse
             bucket.weight += w;
             bucket.r += c.redF() * w;
             bucket.g += c.greenF() * w;
@@ -58,8 +58,8 @@ QColor CoverColor::dominantColor(const QImage &source)
         }
     }
 
-    // Самая «тяжёлая» корзина вместе с соседями: оттенок на границе 15° не должен
-    // делиться между двумя корзинами и проигрывать.
+    // The "heaviest" bucket together with its neighbours: a hue right on a 15° border should
+    // not be split between two buckets and lose.
     int best = -1;
     double bestWeight = 0;
     for (int i = 0; i < kHueBuckets; ++i) {
@@ -72,7 +72,7 @@ QColor CoverColor::dominantColor(const QImage &source)
     }
 
     QColor result;
-    // Цветных пикселей очень мало (чёрно-белая обложка) — берём просто средний цвет.
+    // Very few coloured pixels (a black-and-white cover): just take the average colour.
     if (best < 0 || bestWeight < count * 0.02) {
         result = QColor::fromRgbF(float(sumR / count), float(sumG / count), float(sumB / count));
     } else {
@@ -80,8 +80,8 @@ QColor CoverColor::dominantColor(const QImage &source)
         result = QColor::fromRgbF(float(b.r / b.weight), float(b.g / b.weight), float(b.b / b.weight));
     }
 
-    // Подгоняем под тёмный интерфейс: насыщенность не ниже 0.45 (если цвет вообще есть),
-    // яркость в коридоре 0.55–0.8 — иначе фон или сольётся с чёрным, или будет кричать.
+    // Fit it to the dark UI: saturation at least 0.45 (if there is any colour at all),
+    // brightness within 0.55–0.8; otherwise the background either merges with black or screams.
     float h, s, v, a;
     result.getHsvF(&h, &s, &v, &a);
     if (s > 0.12f)
@@ -90,7 +90,7 @@ QColor CoverColor::dominantColor(const QImage &source)
     return QColor::fromHsvF(h, s, v);
 }
 
-// ---------------- CoverColor (элемент для QML) ----------------
+// ---------------- CoverColor (QML item) ----------------
 
 CoverColor::CoverColor(QObject *parent)
     : QObject(parent)
@@ -115,10 +115,10 @@ void CoverColor::setSource(const QUrl &source)
     }
     const QColor known = CoverColorService::instance()->cached(m_source);
     if (known.isValid()) {
-        setColor(known);   // уже считали — мгновенно
+        setColor(known);   // already computed: instant
         return;
     }
-    // Старый цвет оставляем, пока считается новый: фон плавно перетечёт, а не мигнёт.
+    // Keep the old colour while the new one is computed: the background flows smoothly instead of blinking.
     CoverColorService::instance()->request(m_source);
 }
 
@@ -140,7 +140,7 @@ CoverColorService *CoverColorService::instance()
 
 CoverColorService::CoverColorService(QObject *parent)
     : QObject(parent)
-    , m_network(CachingNetworkFactory().create(this))   // тот же дисковый кэш обложек
+    , m_network(CachingNetworkFactory().create(this))   // the same disk cache as the covers
 {
 }
 
@@ -151,16 +151,16 @@ void CoverColorService::request(const QUrl &url)
     m_pending.insert(url, true);
 
     QNetworkRequest request(url);
-    // Обложка, скорее всего, уже в дисковом кэше (её показал QML) — берём оттуда без сети.
+    // The cover is most likely already in the disk cache (QML showed it), so take it from there without the network.
     request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::PreferCache);
     QNetworkReply *reply = m_network->get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply, url] {
         reply->deleteLater();
         m_pending.remove(url);
         if (reply->error() != QNetworkReply::NoError)
-            return;   // нет обложки — останется запасной цвет
+            return;   // no cover: the fallback colour stays
 
-        // Просим декодер сразу уменьшить картинку: JPEG умеет это почти бесплатно.
+        // Ask the decoder to scale the image down right away: JPEG can do this almost for free.
         QByteArray data = reply->readAll();
         QBuffer buffer(&data);
         QImageReader reader(&buffer);
@@ -169,7 +169,7 @@ void CoverColorService::request(const QUrl &url)
         if (!color.isValid())
             return;
         if (m_cache.size() > 500)
-            m_cache.clear();   // простая защита от бесконечного роста
+            m_cache.clear();   // simple protection against unbounded growth
         m_cache.insert(url, color);
         emit colorReady(url, color);
     });

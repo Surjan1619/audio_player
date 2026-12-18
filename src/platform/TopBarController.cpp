@@ -11,7 +11,7 @@
 
 namespace {
 constexpr auto kEnabledKey = "topbar/enabled";
-constexpr int kTopGap = 6;   // отступ от системной панели GNOME, px
+constexpr int kTopGap = 6;   // gap below the GNOME system bar, px
 }
 
 TopBarController::TopBarController(QObject *parent)
@@ -36,15 +36,15 @@ bool TopBarController::canPlaceWindows() const
 
 bool TopBarController::shouldUseXWayland()
 {
-    // Вы сами выбрали платформу (например, QT_QPA_PLATFORM=wayland) — не спорим.
+    // You chose the platform yourself (e.g. QT_QPA_PLATFORM=wayland): no arguing.
     if (qEnvironmentVariableIsSet("QT_QPA_PLATFORM"))
         return false;
     if (qgetenv("XDG_SESSION_TYPE") != "wayland" || qEnvironmentVariableIsEmpty("DISPLAY"))
-        return false;   // не Wayland или XWayland недоступен
+        return false;   // not Wayland, or XWayland is unavailable
     if (!qgetenv("XDG_CURRENT_DESKTOP").contains("GNOME"))
-        return false;   // KDE/Sway и др. — там позже будет layer-shell (см. TODO, этап 7)
-    // Панель выключена — XWayland не нужен, работаем на родном Wayland.
-    // QApplication ещё не создан, поэтому имя файла настроек указываем явно.
+        return false;   // KDE/Sway etc.: layer-shell will be used there later (see TODO, stage 7)
+    // The bar is disabled: XWayland is not needed, run on native Wayland.
+    // QApplication does not exist yet, so the settings file name is given explicitly.
     return QSettings(QStringLiteral("audio_player"), QStringLiteral("audio_player"))
         .value(kEnabledKey, true)
         .toBool();
@@ -56,7 +56,7 @@ void TopBarController::attach(QWindow *window)
         return;
     m_window = window;
     place();
-    // Сменился экран окна или его размеры (подключили монитор, поменяли масштаб) — переставляем.
+    // The window's screen or its size changed (monitor plugged in, scale changed): reposition.
     connect(window, &QWindow::screenChanged, this, [this](QScreen *screen) {
         place();
         if (screen)
@@ -74,7 +74,7 @@ void TopBarController::place()
 {
     if (!m_window || !m_window->screen())
         return;
-    // availableGeometry — экран без системных панелей; её верх — сразу под панелью GNOME.
+    // availableGeometry is the screen without system bars; its top is right below the GNOME bar.
     const QRect area = m_window->screen()->availableGeometry();
     m_window->setPosition(area.x() + (area.width() - m_window->width()) / 2, area.y() + kTopGap);
 }
@@ -87,7 +87,7 @@ void TopBarController::setMask(const QRect &rect)
 }
 
 namespace {
-// Прочитать свойство-число (CARDINAL) окна X11. -1 — свойства нет.
+// Read a numeric (CARDINAL) property of an X11 window. -1: no such property.
 long readCardinal(xcb_connection_t *c, xcb_window_t window, const char *name)
 {
     const xcb_intern_atom_cookie_t ac = xcb_intern_atom(c, true, uint16_t(qstrlen(name)), name);
@@ -117,6 +117,6 @@ bool TopBarController::isOnCurrentWorkspace(QWindow *window) const
     const xcb_screen_t *screen = xcb_setup_roots_iterator(xcb_get_setup(c)).data;
     const long current = readCardinal(c, screen->root, "_NET_CURRENT_DESKTOP");
     const long own = readCardinal(c, xcb_window_t(window->winId()), "_NET_WM_DESKTOP");
-    // 0xFFFFFFFF — окно «на всех столах»; нет данных — считаем, что на текущем.
+    // 0xFFFFFFFF means the window is "on all workspaces"; no data: assume the current one.
     return current < 0 || own < 0 || own == 0xFFFFFFFFL || own == current;
 }

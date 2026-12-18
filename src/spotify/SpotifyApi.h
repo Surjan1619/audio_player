@@ -15,9 +15,9 @@ class SpotifyAuth;
 
 namespace spotify {
 
-// Ошибка запроса. httpStatus == 0 и пустое message — ошибки нет.
+// Request error. httpStatus == 0 and an empty message mean no error.
 struct ApiError {
-    int httpStatus = 0;   // 401, 404, 429, … или 0, если сеть недоступна
+    int httpStatus = 0;   // 401, 404, 429, … or 0 if the network is unavailable
     QString message;
 
     bool isError() const { return httpStatus != 0 || !message.isEmpty(); }
@@ -25,18 +25,18 @@ struct ApiError {
 
 } // namespace spotify
 
-// Клиент Spotify Web API: отправляет HTTP-запросы на https://api.spotify.com/v1/…
-// и превращает JSON-ответы в структуры из Models.h.
+// Spotify Web API client: sends HTTP requests to https://api.spotify.com/v1/…
+// and turns JSON responses into the structs from Models.h.
 //
-// Все методы асинхронные: они сразу возвращаются, а результат приходит в callback
-// (функцию, которую ты передал), когда сервер ответит. Аргумент `context` (обязательный) —
-// объект-получатель: если он успеет удалиться до ответа, callback не вызовется
-// (так не будет обращения к уже удалённому объекту).
+// All methods are asynchronous: they return immediately, and the result arrives in a callback
+// (the function you passed) when the server answers. The `context` argument (required) is the
+// receiver object: if it is deleted before the answer, the callback is not called
+// (so a deleted object is never accessed).
 //
-// Что класс делает сам, чтобы вызывающему коду было просто:
-//   401 Unauthorized  → просит SpotifyAuth обновить токен и повторяет запрос один раз;
-//   429 Too Many Requests → ждёт столько секунд, сколько сказал сервер (Retry-After), и повторяет;
-//   204 No Content    → это не ошибка: например, «сейчас ничего не играет».
+// What the class does itself so the calling code stays simple:
+//   401 Unauthorized  → asks SpotifyAuth to refresh the token and retries the request once;
+//   429 Too Many Requests → waits as many seconds as the server said (Retry-After) and retries;
+//   204 No Content    → not an error: e.g. "nothing is playing right now".
 class SpotifyApi : public QObject
 {
     Q_OBJECT
@@ -47,52 +47,52 @@ public:
 
     explicit SpotifyApi(SpotifyAuth &auth, QObject *parent = nullptr);
 
-    // GET /v1/me — профиль пользователя
+    // GET /v1/me: the user profile
     void getProfile(QObject *context, Callback<spotify::UserProfile> done);
 
-    // GET /v1/me/player — что играет. Пустой optional = нет активного воспроизведения.
+    // GET /v1/me/player: what is playing. An empty optional = no active playback.
     void getPlaybackState(QObject *context, Callback<std::optional<spotify::PlaybackState>> done);
 
-    // GET /v1/me/player/devices — список устройств Spotify Connect
+    // GET /v1/me/player/devices: the list of Spotify Connect devices
     void getDevices(QObject *context, Callback<QList<spotify::Device>> done);
 
-    // --- Библиотека (этап 6) ---
-    // Списки приходят страницами. Первый вызов — с пустым nextUrl; чтобы получить следующую
-    // страницу, передайте page.next из предыдущего ответа.
+    // --- Library (stage 6) ---
+    // Lists arrive in pages. The first call uses an empty nextUrl; to get the next
+    // page, pass page.next from the previous response.
 
-    // GET /me/playlists — ваши плейлисты (созданные и сохранённые)
+    // GET /me/playlists: your playlists (created and saved)
     void getMyPlaylists(const QString &nextUrl, QObject *context,
                         Callback<spotify::Page<spotify::Playlist>> done);
-    // GET /playlists/{id}/items — треки плейлиста. Если сервер не знает /items (старый API),
-    // сам повторяет запрос по старому адресу /tracks.
+    // GET /playlists/{id}/items: playlist tracks. If the server does not know /items (old API),
+    // the request is retried at the old /tracks path automatically.
     void getPlaylistTracks(const QString &playlistId, const QString &nextUrl, QObject *context,
                            Callback<spotify::Page<spotify::Track>> done);
-    // GET /me/tracks — «Любимые треки»
+    // GET /me/tracks: "Liked Songs"
     void getSavedTracks(const QString &nextUrl, QObject *context,
                         Callback<spotify::Page<spotify::Track>> done);
 
-    // GET /albums/{id}/tracks — треки альбома (album нужен, чтобы подставить обложку в треки)
+    // GET /albums/{id}/tracks: album tracks (album is needed to fill in the cover for the tracks)
     void getAlbumTracks(const spotify::Album &album, const QString &nextUrl, QObject *context,
                         Callback<spotify::Page<spotify::Track>> done);
 
-    // GET /search — поиск треков, исполнителей, альбомов и плейлистов сразу.
-    // limit — сколько штук каждого типа (для приложений в режиме разработки Spotify
-    // разрешает не больше 10).
+    // GET /search: search tracks, artists, albums and playlists at once.
+    // limit: how many of each type (Spotify allows apps in development mode
+    // at most 10).
     void search(const QString &query, int limit, QObject *context,
                 Callback<spotify::SearchResults> done);
 
-    // --- Команды воспроизведения (нужен Premium) ---
-    // Ответ на команду — только «получилось или нет», поэтому callback принимает одну ошибку.
-    // Частые ошибки: 404 «No active device» (нигде не открыт Spotify),
-    //                403 «Restriction violated» (например, «назад» на первом треке).
+    // --- Playback commands (Premium required) ---
+    // A command's response is only "worked or not", so the callback takes a single error.
+    // Common errors: 404 "No active device" (Spotify is not open anywhere),
+    //                403 "Restriction violated" (e.g. "previous" on the first track).
     using DoneCallback = std::function<void(const spotify::ApiError &error)>;
 
     void play(QObject *context, DoneCallback done);                    // PUT  /me/player/play
-    // PUT /me/player/play с телом: играть плейлист/альбом (contextUri) начиная с трека offsetUri.
-    // deviceId — на каком устройстве (пусто = на активном).
+    // PUT /me/player/play with a body: play a playlist/album (contextUri) starting from track offsetUri.
+    // deviceId: on which device (empty = the active one).
     void playContext(const QString &contextUri, const QString &offsetUri, const QString &deviceId,
                      QObject *context, DoneCallback done);
-    // То же, но списком треков (для «Любимых треков» — у них нет context_uri).
+    // The same, but with a list of tracks (for "Liked Songs", which have no context_uri).
     void playUris(const QStringList &uris, int offset, const QString &deviceId,
                   QObject *context, DoneCallback done);
     void pause(QObject *context, DoneCallback done);                   // PUT  /me/player/pause
@@ -101,15 +101,15 @@ public:
     void seek(int positionMs, QObject *context, DoneCallback done);    // PUT  /me/player/seek
     void setVolume(int percent, QObject *context, DoneCallback done);  // PUT  /me/player/volume
     void setShuffle(bool on, QObject *context, DoneCallback done);     // PUT  /me/player/shuffle
-    // mode: "off", "context" (повторять плейлист/альбом) или "track" (повторять трек)
+    // mode: "off", "context" (repeat the playlist/album) or "track" (repeat the track)
     void setRepeat(const QString &mode, QObject *context, DoneCallback done);  // PUT /me/player/repeat
-    // PUT /me/player — перенести воспроизведение на другое устройство Spotify Connect
+    // PUT /me/player: move playback to another Spotify Connect device
     void transferPlayback(const QString &deviceId, bool play, QObject *context, DoneCallback done);
 
-    // Низкоуровневый запрос — на нём построены методы выше.
-    // path — относительно https://api.spotify.com/v1, например "/me/player/next",
-    // или полный адрес, начинающийся с https://api.spotify.com/v1 (так приходит page.next).
-    // В done приходят: тело ответа (может быть пустым при 204) и ошибка.
+    // Low-level request; the methods above are built on it.
+    // path is relative to https://api.spotify.com/v1, e.g. "/me/player/next",
+    // or a full URL starting with https://api.spotify.com/v1 (that is how page.next arrives).
+    // done receives the response body (may be empty for 204) and the error.
     using RawCallback = std::function<void(const QByteArray &body, const spotify::ApiError &error)>;
     void request(const QByteArray &verb, const QString &path, const QByteArray &body,
                  QObject *context, RawCallback done);

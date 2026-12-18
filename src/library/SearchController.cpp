@@ -9,8 +9,8 @@
 
 namespace {
 constexpr int kDebounceMs = 350;
-constexpr int kLimit = 10;         // больше Spotify не даёт приложениям в режиме разработки
-constexpr int kFallbackLimit = 5;  // если и 10 откажут (400), пробуем значение по умолчанию
+constexpr int kLimit = 10;         // Spotify allows no more for apps in development mode
+constexpr int kFallbackLimit = 5;  // if even 10 is refused (400), try the default value
 constexpr int kMaxRecent = 8;
 const QString kRecentKey = QStringLiteral("search/recent");
 }
@@ -37,7 +37,7 @@ void SearchController::setQuery(const QString &query)
     emit queryChanged();
 
     if (m_query.trimmed().isEmpty()) {
-        // Поле очистили — сразу убираем результаты, ждать нечего.
+        // The field was cleared: remove the results right away, nothing to wait for.
         m_debounce.stop();
         ++m_generation;
         setLoading(false);
@@ -45,7 +45,7 @@ void SearchController::setQuery(const QString &query)
         clearResults();
         return;
     }
-    m_debounce.start();   // повторный start() перезапускает отсчёт — пока печатают, запроса нет
+    m_debounce.start();   // calling start() again restarts the countdown: no request while typing
 }
 
 void SearchController::searchNow()
@@ -68,15 +68,15 @@ void SearchController::run(int limit)
                  [this, generation, limit](const spotify::SearchResults &results,
                                            const spotify::ApiError &error) {
         if (generation != m_generation)
-            return;   // пока ждали ответ, запрос уже поменялся
+            return;   // the query changed while we waited for the answer
         if (error.httpStatus == 400 && limit > kFallbackLimit) {
-            run(kFallbackLimit);   // Spotify уменьшил допустимый limit — пробуем меньше
+            run(kFallbackLimit);   // Spotify lowered the allowed limit: try a smaller one
             return;
         }
         setLoading(false);
         if (error.isError()) {
-            setError(error.httpStatus == 0 ? QStringLiteral("Нет связи с сервером")
-                                           : QStringLiteral("Поиск не удался: %1").arg(error.message));
+            setError(error.httpStatus == 0 ? QStringLiteral("No connection to the server")
+                                           : QStringLiteral("Search failed: %1").arg(error.message));
             return;
         }
         setError({});
@@ -93,7 +93,7 @@ void SearchController::applyResults(const spotify::SearchResults &results)
 
     QList<Card> artists;
     for (const spotify::Artist &a : results.artists)
-        artists.append({ a.id, a.uri, a.name, QStringLiteral("Исполнитель"), a.imageUrl });
+        artists.append({ a.id, a.uri, a.name, QStringLiteral("Artist"), a.imageUrl });
     m_artists.setItems(artists);
 
     QList<Card> albums;
@@ -108,7 +108,7 @@ void SearchController::applyResults(const spotify::SearchResults &results)
     QList<Card> playlists;
     for (const spotify::Playlist &p : results.playlists)
         playlists.append({ p.id, p.uri, p.name,
-                           p.ownerName.isEmpty() ? QStringLiteral("Плейлист") : p.ownerName, p.imageUrl });
+                           p.ownerName.isEmpty() ? QStringLiteral("Playlist") : p.ownerName, p.imageUrl });
     m_playlists.setItems(playlists);
 
     emit resultsChanged();
@@ -124,14 +124,14 @@ bool SearchController::hasResults() const
     return m_tracks.rowCount() + m_artists.rowCount() + m_albums.rowCount() + m_playlists.rowCount() > 0;
 }
 
-// ---------------- Действия ----------------
+// ---------------- Actions ----------------
 
 void SearchController::playTrack(int row)
 {
     if (row < 0 || row >= m_results.tracks.size())
         return;
     rememberQuery();
-    m_player.playTracks(m_tracks.uris(), row);   // дальше пойдут остальные найденные треки
+    m_player.playTracks(m_tracks.uris(), row);   // the other found tracks follow
 }
 
 void SearchController::playArtist(int row)
@@ -174,14 +174,14 @@ void SearchController::openPlaylist(int row)
     m_library.openPlaylistItem(m_results.playlists[row]);
 }
 
-// ---------------- Недавние запросы ----------------
+// ---------------- Recent queries ----------------
 
 void SearchController::rememberQuery()
 {
     const QString q = m_query.trimmed();
     if (q.isEmpty())
         return;
-    // Без учёта регистра: «metallica» и «Metallica» — один запрос; свежий — в начало.
+    // Case-insensitive: "metallica" and "Metallica" are one query; the latest goes first.
     m_recent.removeIf([&](const QString &s) { return s.compare(q, Qt::CaseInsensitive) == 0; });
     m_recent.prepend(q);
     while (m_recent.size() > kMaxRecent)

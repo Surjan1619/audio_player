@@ -2,7 +2,7 @@
   "device": {
     "id": "device-phone-1",
     "is_active": true,
-    "name": "Телефон",
+    "name": "Phone",
     "type": "Smartphone",
     "volume_percent": 100
   },

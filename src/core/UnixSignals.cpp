@@ -13,7 +13,7 @@ UnixSignals::UnixSignals(QObject *parent)
     : QObject(parent)
 {
     if (::socketpair(AF_UNIX, SOCK_STREAM, 0, s_fds) != 0) {
-        qWarning() << "UnixSignals: socketpair не создан — Ctrl+C будет завершать программу резко";
+        qWarning() << "UnixSignals: socketpair not created, Ctrl+C will terminate the program abruptly";
         return;
     }
 
@@ -21,8 +21,8 @@ UnixSignals::UnixSignals(QObject *parent)
     connect(m_notifier, &QSocketNotifier::activated, this, [this] {
         char signalNumber = 0;
         if (::read(s_fds[1], &signalNumber, 1) == 1) {
-            // Следующий такой же сигнал (второй Ctrl+C) — уже по умолчанию, то есть сразу
-            // убить: на случай, если штатное завершение почему-то зависнет.
+            // The next identical signal (a second Ctrl+C) uses the default action, i.e. kills
+            // immediately: in case the graceful shutdown hangs for some reason.
             ::signal(signalNumber, SIG_DFL);
             emit quitRequested(signalNumber);
         }
@@ -31,14 +31,14 @@ UnixSignals::UnixSignals(QObject *parent)
     struct sigaction action = {};
     action.sa_handler = &UnixSignals::handler;
     sigemptyset(&action.sa_mask);
-    action.sa_flags = SA_RESTART;   // прерванные системные вызовы продолжатся сами
+    action.sa_flags = SA_RESTART;   // interrupted system calls resume automatically
     ::sigaction(SIGINT, &action, nullptr);
     ::sigaction(SIGTERM, &action, nullptr);
 }
 
 UnixSignals::~UnixSignals()
 {
-    // Возвращаем поведение по умолчанию: если завершение зависнет, второй Ctrl+C убьёт сразу.
+    // Restore the default behaviour: if shutdown hangs, a second Ctrl+C kills immediately.
     ::signal(SIGINT, SIG_DFL);
     ::signal(SIGTERM, SIG_DFL);
     for (int &fd : s_fds) {
@@ -50,7 +50,7 @@ UnixSignals::~UnixSignals()
 
 void UnixSignals::handler(int signalNumber)
 {
-    // Здесь — только write(): это одна из немногих функций, безопасных в обработчике сигнала.
+    // Only write() here: it is one of the few functions that are safe in a signal handler.
     const char byte = char(signalNumber);
     [[maybe_unused]] const auto written = ::write(s_fds[0], &byte, 1);
 }

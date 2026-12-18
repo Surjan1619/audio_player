@@ -3,12 +3,12 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Главное окно.
-//   Не вошли  → экран входа (LoginPage).
-//   Вошли     → боковая панель слева, страница справа, плеер-бар внизу.
+// Main window.
+//   Not logged in → the login screen (LoginPage).
+//   Logged in     → sidebar on the left, page on the right, player bar at the bottom.
 //
-// Логики здесь нет: окно только решает, какую страницу показать, и передаёт страницам
-// объекты из C++ (player, library, auth…). Вся работа — в C++-классах.
+// No logic here: the window only decides which page to show and passes the C++ objects
+// (player, library, auth…) to the pages. All the work happens in C++ classes.
 ApplicationWindow {
     id: root
     width: 1280
@@ -20,7 +20,7 @@ ApplicationWindow {
     color: Theme.bg
     font.pixelSize: Theme.fontBody
 
-    // Эти значения передаёт main.cpp через engine.setInitialProperties(...).
+    // These values are passed by main.cpp via engine.setInitialProperties(...).
     required property bool clientIdSet
     required property bool keyringAvailable
     required property string redirectUri
@@ -34,23 +34,23 @@ ApplicationWindow {
 
     readonly property bool loggedIn: auth.state === SpotifyAuth.LoggedIn
 
-    // Какая страница открыта: "home", "search", "library", "playlist", "liked", "status".
+    // Which page is open: "home", "search", "library", "playlist", "liked", "status".
     property string page: "home"
     property int playlistRow: -1
 
-    // Крестик окна не завершает программу, а прячет окно в трей.
+    // The window's close button does not quit the program, it hides the window to the tray.
     onClosing: (close) => {
         close.accepted = false
         root.hide()
     }
 
-    // Свернули окно — тоже прячем в трей. Зачем: через XWayland свёрнутое окно GNOME формально
-    // остаётся «видимым», Qt продолжает рисовать в него кадры, а GNOME их не показывает и
-    // придерживает — из-за этого начинала тормозить и панель вверху. Спрятанное окно Qt не
-    // рисует совсем. Вернуть: клик по обложке в панели вверху или пункт трея.
-    // Но GNOME «сворачивает» окно и при переключении рабочего стола — тогда прятать не надо,
-    // иначе окно пропадало бы с другого стола. Проверку делаем чуть позже: GNOME сначала
-    // меняет состояние окна, а номер стола может прийти следом.
+    // A minimized window is hidden to the tray too. Why: through XWayland a minimized GNOME window
+    // formally stays "visible", Qt keeps rendering frames into it, while GNOME does not show them and
+    // holds them back, which used to slow down the top bar as well. Qt does not render a hidden window
+    // at all. To bring it back: click the cover in the top bar or use the tray menu.
+    // But GNOME also "minimizes" a window when the workspace is switched; then it must not be hidden,
+    // or the window would vanish from the other workspace. The check runs a bit later: GNOME first
+    // changes the window state, and the workspace number may arrive right after.
     onVisibilityChanged: (visibility) => {
         if (visibility === Window.Minimized)
             minimizeCheck.restart()
@@ -64,8 +64,8 @@ ApplicationWindow {
         }
     }
 
-    // --- Навигация ---
-    // StackView.replace меняет страницу с анимацией (см. replaceEnter/replaceExit ниже).
+    // --- Navigation ---
+    // StackView.replace switches the page with an animation (see replaceEnter/replaceExit below).
     function navigate(name) {
         if (page === name)
             return
@@ -80,7 +80,7 @@ ApplicationWindow {
         playlistRow = row
         stack.replace(null, playlistPage)
     }
-    // Альбом или плейлист из поиска уже загружается в library — просто показать страницу.
+    // An album or playlist from search is already loading into library: just show the page.
     function showCollection() {
         page = "playlist"
         playlistRow = -1
@@ -93,8 +93,8 @@ ApplicationWindow {
         stack.replace(null, playlistPage)
     }
 
-    // ---------- Горячие клавиши (работают, пока окно активно) ----------
-    // Пробел не перехватывается, когда курсор в поле ввода: поле само забирает печатные клавиши.
+    // ---------- Keyboard shortcuts (work while the window is active) ----------
+    // Space is not intercepted while the cursor is in a text field: the field takes printable keys itself.
     component Hotkey: Shortcut {
         enabled: root.loggedIn
         context: Qt.WindowShortcut
@@ -102,27 +102,27 @@ ApplicationWindow {
     Hotkey { sequence: "Space"; onActivated: root.player.togglePlay() }
     Hotkey { sequence: "Ctrl+Right"; onActivated: root.player.next() }
     Hotkey { sequence: "Ctrl+Left"; onActivated: root.player.previous() }
-    Hotkey { sequence: "Shift+Right"; onActivated: root.player.seekBy(10000) }   // +10 секунд
+    Hotkey { sequence: "Shift+Right"; onActivated: root.player.seekBy(10000) }   // +10 seconds
     Hotkey { sequence: "Shift+Left"; onActivated: root.player.seekBy(-10000) }
     Hotkey { sequence: "Ctrl+Up"; onActivated: root.player.changeVolumeBy(5) }
     Hotkey { sequence: "Ctrl+Down"; onActivated: root.player.changeVolumeBy(-5) }
     Hotkey { sequence: "Ctrl+S"; onActivated: root.player.toggleShuffle() }
     Hotkey { sequence: "Ctrl+R"; onActivated: root.player.cycleRepeat() }
     Hotkey {
-        sequences: [StandardKey.Find]   // Ctrl+F (и другие системные сочетания «Найти»)
+        sequences: [StandardKey.Find]   // Ctrl+F (and other system "Find" shortcuts)
         onActivated: {
             root.navigate("search")
-            // Страница поиска могла уже быть открыта — тогда просто вернуть фокус в поле.
+            // The search page may already be open; then just return focus to the field.
             const searchView = stack.currentItem as SearchPage
             if (searchView)
                 searchView.focusField()
         }
     }
 
-    // Вышли из аккаунта — при следующем входе начнём с «Главной».
+    // Logged out: the next login starts from "Home".
     onLoggedInChanged: if (!loggedIn) { page = "home"; playlistRow = -1; stack.replace(null, homePage) }
 
-    // Страницы. Component — «чертёж»: страница создаётся, только когда её открывают.
+    // Pages. A Component is a "blueprint": a page is created only when it is opened.
     Component { id: homePage; HomePage { player: root.player; library: root.library; userName: root.auth.userName
                                          onOpenPlaylist: (row) => root.openPlaylist(row) } }
     Component { id: libraryPage; LibraryPage { player: root.player; library: root.library
@@ -135,19 +135,19 @@ ApplicationWindow {
                                              keyringAvailable: root.keyringAvailable
                                              redirectUri: root.redirectUri } }
 
-    // ---------- Панель-«остров» вверху экрана (отдельное окно) ----------
+    // ---------- The "island" bar at the top of the screen (a separate window) ----------
     TopBar {
         player: root.player
         controller: root.topBar
         visible: root.loggedIn && root.topBar.enabled
         onOpenMainWindow: {
-            root.showNormal()   // showNormal, а не show: снять «свёрнутое» состояние, если оно осталось
+            root.showNormal()   // showNormal, not show: clear the "minimized" state if it is left over
             root.raise()
             root.requestActivate()
         }
     }
 
-    // ---------- Экран входа ----------
+    // ---------- Login screen ----------
     LoginPage {
         anchors.fill: parent
         auth: root.auth
@@ -157,14 +157,14 @@ ApplicationWindow {
         Behavior on opacity { NumberAnimation { duration: Theme.slow } }
     }
 
-    // ---------- Основной интерфейс ----------
+    // ---------- Main interface ----------
     Item {
         id: shell
         anchors.fill: parent
         anchors.margins: Theme.gap
         opacity: root.loggedIn ? 1 : 0
         visible: opacity > 0
-        // При входе интерфейс проявляется и чуть «подъезжает» снизу.
+        // On login the interface fades in and slides up slightly.
         transform: Translate { y: root.loggedIn ? 0 : 24; Behavior on y { NumberAnimation { duration: Theme.slow; easing.type: Easing.OutCubic } } }
         Behavior on opacity { NumberAnimation { duration: Theme.slow } }
 
@@ -189,20 +189,20 @@ ApplicationWindow {
                     onOpenLiked: root.openLiked()
                 }
 
-                // Панель контента: страницы сменяют друг друга внутри неё.
+                // Content panel: the pages replace each other inside it.
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     color: Theme.surface
                     radius: Theme.radiusLarge
-                    clip: true   // градиенты страниц не вылезают за скруглённые углы
+                    clip: true   // page gradients do not spill past the rounded corners
 
                     StackView {
                         id: stack
                         anchors.fill: parent
                         initialItem: homePage
 
-                        // Смена страницы: новая проявляется и подъезжает снизу, старая тает.
+                        // Page change: the new one fades in and slides up, the old one fades out.
                         replaceEnter: Transition {
                             ParallelAnimation {
                                 NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.normal }
@@ -222,11 +222,11 @@ ApplicationWindow {
             }
         }
 
-        // ---------- Всплывающее сообщение об ошибке над плеер-баром ----------
+        // ---------- Pop-up error message above the player bar ----------
         Rectangle {
             id: toast
             property string message
-            property bool isError: true   // ошибка — красная рамка, подсказка — фиолетовая
+            property bool isError: true   // error: red border; hint: purple
             anchors.horizontalCenter: parent.horizontalCenter
             y: parent.height - 88 - Theme.gap - height - 12
             width: Math.min(toastText.implicitWidth + 40, parent.width * 0.6)
@@ -256,7 +256,7 @@ ApplicationWindow {
                 toastAnim.restart()
             }
 
-            // Появиться → подождать 5 секунд → исчезнуть.
+            // Appear → wait 5 seconds → disappear.
             SequentialAnimation {
                 id: toastAnim
                 NumberAnimation { target: toast; property: "opacity"; to: 1; duration: Theme.normal }
@@ -267,10 +267,10 @@ ApplicationWindow {
             Connections {
                 target: root.player
                 function onErrorStringChanged() { toast.show(root.player.errorString) }
-                // ▶ нажали, пока Spotify в фоне запускается: команда отложена, объясняем почему тихо.
+                // ▶ was pressed while Spotify is starting in the background: the command is deferred, explain the silence.
                 function onWaitingForDeviceChanged() {
                     if (root.player.waitingForDevice)
-                        toast.show("Spotify в фоне запускается — заиграет, как только будет готов", false)
+                        toast.show("Spotify is starting in the background; playback begins as soon as it is ready", false)
                 }
             }
         }

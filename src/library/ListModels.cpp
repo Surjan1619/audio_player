@@ -4,7 +4,7 @@
 
 int PlaylistListModel::rowCount(const QModelIndex &parent) const
 {
-    return parent.isValid() ? 0 : int(m_items.size());   // у списка нет «вложенных» строк
+    return parent.isValid() ? 0 : int(m_items.size());   // a list has no "nested" rows
 }
 
 QVariant PlaylistListModel::data(const QModelIndex &index, int role) const
@@ -31,7 +31,7 @@ QHash<int, QByteArray> PlaylistListModel::roleNames() const
 
 void PlaylistListModel::clear()
 {
-    beginResetModel();   // «всё поменялось» — ListView пересоздаст строки
+    beginResetModel();   // "everything changed": ListView recreates the rows
     m_items.clear();
     endResetModel();
     emit countChanged();
@@ -41,7 +41,7 @@ void PlaylistListModel::append(const QList<spotify::Playlist> &items)
 {
     if (items.isEmpty())
         return;
-    // begin/endInsertRows сообщают ListView, какие строки добавились, — остальные он не трогает.
+    // begin/endInsertRows tell ListView which rows were added; it leaves the rest alone.
     beginInsertRows({}, int(m_items.size()), int(m_items.size() + items.size() - 1));
     m_items.append(items);
     endInsertRows();

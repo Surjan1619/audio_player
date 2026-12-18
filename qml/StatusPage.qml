@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Controls
 
-// «Состояние»: что работает (keyring, вход, источник звука) и кнопка выхода.
-// Раньше эти строки были на главном экране; теперь они здесь — для диагностики.
+// "Status": what works (keyring, login, audio source) and the logout button.
+// These lines used to be on the home screen; now they live here, for diagnostics.
 Item {
     id: page
     required property SpotifyAuth auth
@@ -11,7 +11,7 @@ Item {
     required property bool keyringAvailable
     required property string redirectUri
 
-    // Одна строка статуса: зелёная точка — работает, серая — нет.
+    // One status line: a green dot means it works, a grey one means it does not.
     component StatusRow: Row {
         id: statusRow
         property bool ok
@@ -49,7 +49,7 @@ Item {
             spacing: 18
 
             Text {
-                text: "Состояние"
+                text: "Status"
                 color: Theme.text
                 font.pixelSize: 30
                 font.bold: true
@@ -57,24 +57,24 @@ Item {
 
             StatusRow {
                 ok: page.auth.state === SpotifyAuth.LoggedIn
-                label: "Вход: " + (page.auth.userName || "—")
+                label: "Logged in: " + (page.auth.userName || "—")
                 hint: page.auth.errorString || ("Redirect URI: " + page.redirectUri)
             }
             StatusRow {
                 ok: page.keyringAvailable
-                label: page.keyringAvailable ? "Токен хранится в системном keyring"
-                                             : "Keyring не подключён — токен только в памяти"
-                hint: page.keyringAvailable ? "" : "sudo apt install qtkeychain-qt6-dev и пересобрать"
+                label: page.keyringAvailable ? "The token is stored in the system keyring"
+                                             : "Keyring not available: the token is kept in memory only"
+                hint: page.keyringAvailable ? "" : "sudo apt install qtkeychain-qt6-dev and rebuild"
             }
             StatusRow {
                 readonly property int st: page.librespot.state
                 ok: st === LibrespotProcess.Running
-                label: st === LibrespotProcess.Running      ? "librespot: «" + page.librespot.deviceName + "» готов"
-                     : st === LibrespotProcess.Starting     ? "librespot: запускается…"
-                     : st === LibrespotProcess.NotInstalled ? "librespot: не установлен"
-                     : st === LibrespotProcess.Failed       ? "librespot: ошибка"
-                     : st === LibrespotProcess.Disabled     ? "librespot: выключен (Spotify не выдаёт ключи)"
-                                                            : "librespot: остановлен"
+                label: st === LibrespotProcess.Running      ? "librespot: \"" + page.librespot.deviceName + "\" ready"
+                     : st === LibrespotProcess.Starting     ? "librespot: starting…"
+                     : st === LibrespotProcess.NotInstalled ? "librespot: not installed"
+                     : st === LibrespotProcess.Failed       ? "librespot: error"
+                     : st === LibrespotProcess.Disabled     ? "librespot: disabled (Spotify does not give it keys)"
+                                                            : "librespot: stopped"
                 hint: st === LibrespotProcess.NotInstalled ? "cargo install librespot --locked --features pulseaudio-backend"
                                                            : page.librespot.errorString
             }
@@ -82,15 +82,15 @@ Item {
                 visible: page.spotifyClient.state !== SpotifyClientProcess.NotInstalled
                 ok: page.spotifyClient.state === SpotifyClientProcess.Running
                 label: page.spotifyClient.state === SpotifyClientProcess.Running
-                       ? (page.spotifyClient.startedByUs ? "Официальный Spotify запущен в фоне"
-                                                         : "Официальный Spotify (запущен вами)")
-                       : "Официальный Spotify: не запущен"
-                hint: "Запасной источник звука, если librespot не работает"
+                       ? (page.spotifyClient.startedByUs ? "Official Spotify running in the background"
+                                                         : "Official Spotify (started by you)")
+                       : "Official Spotify: not running"
+                hint: "Fallback audio source if librespot does not work"
             }
 
             Button {
                 id: logout
-                text: "Выйти из аккаунта"
+                text: "Log out"
                 onClicked: page.auth.logout()
                 hoverEnabled: true
                 contentItem: Text {

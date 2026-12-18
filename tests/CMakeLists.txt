@@ -1,9 +1,9 @@
-# Тесты разбора JSON-ответов Spotify. Сеть не нужна: ответы лежат в tests/data/*.json.
+# Tests for parsing Spotify JSON responses. No network needed: the responses are in tests/data/*.json.
 #
-# Запуск:
+# Run:
 #   cmake --build build
 #   ctest --test-dir build --output-on-failure
-# или напрямую, с подробным выводом:
+# or directly, with verbose output:
 #   ./build/tests/test_models
 
 find_package(Qt6 REQUIRED COMPONENTS Test)
@@ -16,14 +16,14 @@ qt_add_executable(test_models
 target_include_directories(test_models PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(test_models PRIVATE Qt6::Core Qt6::Test)
 
-# Путь к папке с JSON-примерами передаём в код как макрос, чтобы тест работал из любой папки.
+# The path to the JSON samples folder is passed to the code as a macro, so the test works from any folder.
 target_compile_definitions(test_models PRIVATE
     TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
 )
 
 add_test(NAME test_models COMMAND test_models)
 
-# Алгоритм «главного цвета обложки» (CoverColor::dominantColor) — на нарисованных картинках.
+# The "main cover colour" algorithm (CoverColor::dominantColor), on drawn images.
 qt_add_executable(test_cover_color
     test_cover_color.cpp
     ${CMAKE_SOURCE_DIR}/src/core/CoverColor.cpp

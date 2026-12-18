@@ -6,63 +6,63 @@ import QtQuick.Particles
 import QtQuick.Shapes
 import QtQuick.Window
 
-// Панель-«остров» вверху по центру экрана. Три вида:
+// The "island" bar at the top centre of the screen. Three modes:
 //
-//   compact — капсула: крутящаяся обложка-«пластинка», бегущее название, «эквалайзер»;
-//   peek    — при смене трека капсула сама на 3 секунды раскрывается в уведомление
-//             «Сейчас играет» (обложка покрупнее, название, исполнитель);
-//   full    — при наведении: мини-плеер — обложка, название, устройство, громкость,
-//             прогресс, 🔀 ⏮ ▶ ⏭ 🔁; по клику на устройство — список устройств.
+//   compact: a capsule with a spinning "vinyl" cover, a scrolling title and an "equalizer";
+//   peek:    on a track change the capsule expands by itself for 3 seconds into a
+//            "Now playing" notification (a larger cover, the title, the artist);
+//   full:    on hover, a mini player with the cover, title, device, volume,
+//            progress and 🔀 ⏮ ▶ ⏭ 🔁; clicking the device opens the device list.
 //
-// Управление мышью прямо по панели:
-//   колесо — громкость, правая кнопка — пауза/играть, средняя — следующий трек,
-//   клик по обложке в раскрытом виде — открыть главное окно.
+// Mouse control right on the bar:
+//   wheel: volume, right button: pause/play, middle button: next track,
+//   clicking the cover in the expanded view opens the main window.
 //
-// Эффекты: вращающееся цветное кольцо (пока играет), «дышащее» свечение в цвет обложки,
-// искры и пробегающий блик при смене трека, размытая обложка фоном раскрытой панели,
-// плавная смена обложек, столбики «визуализатора», «волна» от нажатой кнопки.
+// Effects: a spinning coloured ring (while playing), a "breathing" glow in the cover colour,
+// sparks and a passing highlight on a track change, a blurred cover behind the expanded bar,
+// smooth cover changes, "visualizer" bars, a "ripple" from a pressed button.
 //
-// Окно больше капсулы (запас под раскрытие, тень и искры) и прозрачное. Чтобы прозрачные
-// края не мешали кликать по окнам под ними, задаём маску окна (controller.setMask).
+// The window is larger than the capsule (room for expanding, shadow and sparks) and transparent. So that
+// the transparent edges do not get in the way of clicking windows below, we set a window mask (controller.setMask).
 Window {
     id: bar
     required property PlayerController player
     required property TopBarController controller
     signal openMainWindow()
 
-    // Tool — нет на панели задач и в Alt+Tab; без рамки; поверх всех окон; не забирает фокус.
-    // На X11/XWayland ещё и BypassWindowManagerHint: оконный менеджер GNOME окном не управляет
-    // (как всплывающими меню) — оно стоит ровно там, где мы сказали, на всех рабочих столах.
+    // Tool: not in the taskbar or Alt+Tab; frameless; above all windows; does not take focus.
+    // On X11/XWayland also BypassWindowManagerHint: the GNOME window manager does not manage the window
+    // (like popup menus), so it stays exactly where we put it, on all workspaces.
     flags: Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus
            | (controller.canPlaceWindows ? Qt.BypassWindowManagerHint : 0)
     color: "transparent"
-    transientParent: null   // самостоятельное окно: не прячется вместе с главным
+    transientParent: null   // a standalone window: it does not hide together with the main one
     width: 600
     height: 420
-    title: "Audio Player — панель"
+    title: "Audio Player - top bar"
 
-    // ---------------- Состояние ----------------
+    // ---------------- State ----------------
     readonly property bool hasTrack: player.hasPlayback && player.title.length > 0
-    property bool expanded: false       // мышь над панелью
-    property bool peeking: false        // показываем уведомление о новом треке
-    property bool devicesOpen: false    // в раскрытом виде открыт список устройств
-    property bool volumeShown: false    // крутили колесо — на секунду показываем громкость
+    property bool expanded: false       // the mouse is over the bar
+    property bool peeking: false        // showing the new track notification
+    property bool devicesOpen: false    // the device list is open in the expanded view
+    property bool volumeShown: false    // the wheel was turned: show the volume for a second
 
     readonly property string mode: expanded ? "full" : (peeking && hasTrack ? "peek" : "compact")
-    onPeekingChanged: console.info(topBarLog, "уведомление:", peeking)
+    onPeekingChanged: console.info(topBarLog, "peek:", peeking)
 
-    // Цвет обложки — для кольца, свечения, искр и «визуализатора».
+    // The cover colour, for the ring, glow, sparks and "visualizer".
     CoverColor { id: coverColor; source: bar.player.coverUrl }
     property color mood: coverColor.ready ? coverColor.color : Theme.accent
     Behavior on mood { ColorAnimation { duration: Theme.slow } }
 
-    // ---------------- Размеры капсулы ----------------
+    // ---------------- Capsule size ----------------
     readonly property size peekSize: Qt.size(400, 72)
     readonly property size expandedSize: Qt.size(500, 196)
     readonly property int deviceRowHeight: 34
 
-    // Целевой размер считаем функцией прямо из исходных свойств (а не через цепочку
-    // привязок): так он всегда свежий, даже внутри обработчиков изменений.
+    // The target size is computed by a function straight from the source properties (not through a chain
+    // of bindings): that way it is always fresh, even inside change handlers.
     function targetSize() {
         if (expanded) {
             const extra = devicesOpen ? Math.max(1, player.devices.length) * deviceRowHeight + 14 : 0
@@ -79,7 +79,7 @@ Window {
         syncMask()
     }
 
-    // Отладочный лог панели. По умолчанию молчит; включить:
+    // Debug log of the bar. Silent by default; to enable:
     //   QT_LOGGING_RULES="audioplayer.topbar.info=true" ./build/audio_player
     LoggingCategory {
         id: topBarLog
@@ -87,10 +87,10 @@ Window {
         defaultLogLevel: LoggingCategory.Warning
     }
 
-    // ---------------- Маска окна ----------------
-    // «Осязаема» только капсула с запасом 40 px (тень, искры, «пружинный» перелёт размера).
-    // Растём — маска сразу становится больше (объединение старой и новой), сжимаемся —
-    // уменьшаем её только после анимации, иначе край капсулы на миг стал бы «дырявым».
+    // ---------------- Window mask ----------------
+    // Only the capsule with a 40 px margin is "tangible" (shadow, sparks, the "springy" size overshoot).
+    // When growing, the mask gets larger at once (the union of the old and new one); when shrinking,
+    // it is reduced only after the animation, otherwise the capsule edge would be "holey" for a moment.
     readonly property int maskMargin: 40
     property rect currentMask: Qt.rect(0, 0, 0, 0)
     function rectFor(size) {
@@ -109,26 +109,26 @@ Window {
         shrinkMask.restart()
     }
     Timer { id: shrinkMask; interval: 380; onTriggered: bar.applyMask(bar.rectFor(bar.targetSize())) }
-    // Qt.callLater — уже после того, как QML пересчитает все привязки.
+    // Qt.callLater runs after QML has re-evaluated all bindings.
     onTargetKeyChanged: Qt.callLater(syncMask)
     onVisibleChanged: if (visible) Qt.callLater(syncMask)
 
     onExpandedChanged: {
-        console.info(topBarLog, "раскрыта:", expanded)
+        console.info(topBarLog, "expanded:", expanded)
         if (!expanded)
             devicesOpen = false
         else
-            peeking = false   // мышь пришла — уведомление больше не нужно
+            peeking = false   // the mouse arrived: the notification is no longer needed
     }
 
-    // Раскрыть чуть с задержкой (не реагировать на случайный пролёт мыши), свернуть — с запасом.
+    // Expand with a slight delay (ignore the mouse just passing by), collapse with some slack.
     Timer { id: expandTimer; interval: 50; onTriggered: bar.expanded = true }
     Timer { id: collapseTimer; interval: 300; onTriggered: bar.expanded = false }
     Timer { id: peekTimer; interval: 3200; onTriggered: bar.peeking = false }
     Timer { id: volumeTimer; interval: 1200; onTriggered: bar.volumeShown = false }
 
-    // Корневой элемент — родитель ВСЕГО содержимого. HoverHandler на нём считает «мышь внутри»,
-    // даже когда она над дочерней кнопкой (кнопки сами принимают наведение для подсветки).
+    // The root item is the parent of ALL content. A HoverHandler on it counts "mouse inside"
+    // even when it is over a child button (the buttons accept hover themselves for highlighting).
     Item {
         id: content
         anchors.fill: parent
@@ -136,7 +136,7 @@ Window {
         HoverHandler {
             id: hover
             onHoveredChanged: {
-                console.info(topBarLog, "наведение:", hovered)
+                console.info(topBarLog, "hover:", hovered)
                 if (hovered) {
                     collapseTimer.stop()
                     expandTimer.restart()
@@ -147,8 +147,8 @@ Window {
             }
         }
 
-        // Колесо мыши — громкость. Тачпад присылает много маленьких шагов, поэтому копим
-        // их и меняем громкость на 5 % за каждый «щелчок» колеса (120 единиц).
+        // The mouse wheel controls the volume. A touchpad sends many small steps, so we accumulate
+        // them and change the volume by 5 % for each wheel "notch" (120 units).
         WheelHandler {
             property real accumulated: 0
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
@@ -163,12 +163,12 @@ Window {
             }
         }
 
-        // ---------- Свечение вокруг капсулы ----------
-        // Мягкое сияние в цвет обложки: «дышит», пока играет музыка, вспыхивает при смене трека.
+        // ---------- Glow around the capsule ----------
+        // A soft glow in the cover colour: it "breathes" while music plays and flashes on a track change.
         RectangularShadow {
             id: glow
-            // Яркость = основа (играет / не играет) × «дыхание» + вспышка. Три отдельных
-            // свойства, чтобы анимации не мешали друг другу.
+            // Brightness = base (playing / not playing) × "breath" + flash. Three separate
+            // properties so the animations do not interfere with each other.
             property real base: bar.player.isPlaying ? 0.38 : 0
             property real pulse: 1
             property real boost: 0
@@ -187,7 +187,7 @@ Window {
             opacity: Math.min(1, base * pulse + boost)
             scale: island.scale
         }
-        // Обычная тёмная тень — капсула «парит» над рабочим столом.
+        // A regular dark shadow: the capsule "floats" above the desktop.
         RectangularShadow {
             anchors.fill: island
             radius: island.radius
@@ -197,8 +197,8 @@ Window {
             scale: island.scale
         }
 
-        // Маска «форма капсулы» — для эффектов, которые должны быть строго внутри скруглений
-        // (обычный clip режет только прямоугольником).
+        // A "capsule shape" mask, for effects that must stay strictly inside the rounded corners
+        // (a regular clip only cuts by a rectangle).
         Item {
             id: islandMask
             anchors.fill: island
@@ -207,7 +207,7 @@ Window {
             Rectangle { anchors.fill: parent; radius: island.radius }
         }
 
-        // ---------- Сама капсула ----------
+        // ---------- The capsule itself ----------
         Rectangle {
             id: island
             anchors.horizontalCenter: parent.horizontalCenter
@@ -217,20 +217,20 @@ Window {
             radius: Math.min(height / 2, 30)
             color: "#0a0a0f"
             clip: true
-            // «Пружинистый» размер: OutBack чуть перелетает цель и возвращается.
+            // "Springy" size: OutBack slightly overshoots the target and comes back.
             Behavior on width { NumberAnimation { duration: 340; easing.type: Easing.OutBack; easing.overshoot: 1.1 } }
             Behavior on height { NumberAnimation { duration: 340; easing.type: Easing.OutBack; easing.overshoot: 1.1 } }
 
-            // Правая кнопка — пауза/играть, средняя — следующий трек (по всей капсуле).
+            // Right button: pause/play, middle: next track (anywhere on the capsule).
             TapHandler { acceptedButtons: Qt.RightButton; onTapped: bar.player.togglePlay() }
             TapHandler { acceptedButtons: Qt.MiddleButton; onTapped: bar.player.next() }
 
-            // ---------- Фон раскрытой панели: размытая обложка ----------
+            // ---------- Background of the expanded bar: the blurred cover ----------
             Image {
                 id: ambientSource
                 anchors.fill: parent
                 source: bar.player.coverUrl
-                sourceSize: Qt.size(64, 64)   // для размытия большая картинка не нужна
+                sourceSize: Qt.size(64, 64)   // a large image is not needed for blurring
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
                 visible: false
@@ -250,8 +250,8 @@ Window {
                 opacity: full.opacity * 0.55
                 visible: opacity > 0 && ambientSource.status === Image.Ready
             }
-            // Тёмная «вуаль» сверху: на светлой обложке иначе вся панель становилась серой,
-            // а мелкий текст — нечитаемым. Внизу темнее — там кнопки и время.
+            // A dark "veil" on top: with a light cover the whole bar used to turn grey,
+            // and small text became unreadable. Darker at the bottom, where the buttons and time are.
             Rectangle {
                 anchors.fill: parent
                 opacity: full.opacity
@@ -263,9 +263,9 @@ Window {
                 }
             }
 
-            // ---------- «Визуализатор»: столбики у нижнего края раскрытой панели ----------
-            // Настоящего звука у нас нет (его играет Spotify), поэтому это декоративный ритм:
-            // у каждого столбика свой случайный темп и высота.
+            // ---------- "Visualizer": bars along the bottom edge of the expanded bar ----------
+            // We do not have the actual audio (Spotify plays it), so this is a decorative rhythm:
+            // every bar has its own random tempo and height.
             Row {
                 id: viz
                 anchors.bottom: parent.bottom
@@ -298,7 +298,7 @@ Window {
                 }
             }
 
-            // ================= compact: капсула =================
+            // ================= compact: the capsule =================
             Item {
                 id: compact
                 anchors.fill: parent
@@ -308,7 +308,7 @@ Window {
                 visible: opacity > 0
                 Behavior on opacity { NumberAnimation { duration: bar.mode === "compact" ? 260 : 110 } }
 
-                // Обложка-«пластинка»: круглая и крутится, пока играет.
+                // The "vinyl" cover: round, and it spins while playing.
                 CoverImage {
                     id: disc
                     width: 28
@@ -324,7 +324,7 @@ Window {
                     }
                 }
 
-                // Бегущая строка: если название не помещается, оно медленно проезжает туда-обратно.
+                // Scrolling title: if the title does not fit, it slowly scrolls back and forth.
                 Item {
                     id: marqueeBox
                     anchors.left: disc.right
@@ -357,7 +357,7 @@ Window {
                     }
                 }
 
-                // Громкость вместо названия, пока крутят колесо.
+                // The volume instead of the title while the wheel is turned.
                 VolumeMeter {
                     anchors.fill: marqueeBox
                     opacity: bar.volumeShown ? 1 : 0
@@ -373,7 +373,7 @@ Window {
                 }
             }
 
-            // ================= peek: «Сейчас играет» =================
+            // ================= peek: "Now playing" =================
             Item {
                 id: peekView
                 width: bar.peekSize.width
@@ -401,7 +401,7 @@ Window {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 1
                     Text {
-                        text: "СЕЙЧАС ИГРАЕТ"
+                        text: "NOW PLAYING"
                         color: bar.mood
                         font.pixelSize: 9
                         font.bold: true
@@ -433,24 +433,24 @@ Window {
                 }
             }
 
-            // ================= full: мини-плеер =================
+            // ================= full: mini player =================
             Item {
                 id: full
-                // Размер — сразу конечный, чтобы ничего не перестраивалось во время анимации.
+                // The final size right away, so nothing re-lays out during the animation.
                 width: bar.expandedSize.width
                 height: bar.expandedSize.height
                 opacity: bar.mode === "full" ? 1 : 0
                 visible: opacity > 0
-                // Появляется ближе к концу раскрытия (InCubic: медленный старт), гаснет быстро.
+                // Appears near the end of the expansion (InCubic: slow start), fades out quickly.
                 Behavior on opacity {
                     NumberAnimation {
                         duration: bar.mode === "full" ? 300 : 110
                         easing.type: bar.mode === "full" ? Easing.InCubic : Easing.OutCubic
                     }
                 }
-                transform: Translate { y: (1 - full.opacity) * -8 }   // чуть «подъезжает» сверху
+                transform: Translate { y: (1 - full.opacity) * -8 }   // slides in slightly from above
 
-                // Обложка: клик — открыть главное окно.
+                // The cover: click to open the main window.
                 CrossfadeCover {
                     id: bigCover
                     x: 18
@@ -479,7 +479,7 @@ Window {
 
                     Text {
                         width: parent.width
-                        text: bar.hasTrack ? bar.player.title : "Ничего не играет"
+                        text: bar.hasTrack ? bar.player.title : "Nothing is playing"
                         color: Theme.text
                         font.pixelSize: 16
                         font.bold: true
@@ -487,13 +487,13 @@ Window {
                     }
                     Text {
                         width: parent.width
-                        text: bar.hasTrack ? bar.player.artists : "Нажмите ▶ или откройте плейлист"
+                        text: bar.hasTrack ? bar.player.artists : "Press ▶ or open a playlist"
                         color: Theme.textDim
                         font.pixelSize: 12
                         elide: Text.ElideRight
                     }
 
-                    // Устройство (клик — список устройств) и громкость.
+                    // Device (click for the device list) and volume.
                     Item {
                         width: parent.width
                         height: 26
@@ -519,7 +519,7 @@ Window {
                                     Icon { name: "speaker"; size: 12; color: bar.mood; anchors.verticalCenter: parent.verticalCenter }
                                     Text {
                                         width: Math.min(implicitWidth, deviceChip.width - 33)
-                                        text: bar.player.deviceName || "Выбрать устройство"
+                                        text: bar.player.deviceName || "Choose a device"
                                         color: Theme.text
                                         font.pixelSize: 11
                                         elide: Text.ElideRight
@@ -530,7 +530,7 @@ Window {
                             onClicked: {
                                 bar.devicesOpen = !bar.devicesOpen
                                 if (bar.devicesOpen)
-                                    bar.player.refresh()   // свежий список устройств
+                                    bar.player.refresh()   // a fresh device list
                             }
                         }
                         Row {
@@ -559,7 +559,7 @@ Window {
                         }
                     }
 
-                    // Прогресс
+                    // Progress
                     SeekBar {
                         id: progress
                         width: parent.width
@@ -591,7 +591,7 @@ Window {
                     }
                 }
 
-                // Кнопки управления — по центру правой части.
+                // Control buttons, centred in the right part.
                 Row {
                     anchors.horizontalCenter: info.horizontalCenter
                     y: 136
@@ -624,7 +624,7 @@ Window {
                 }
             }
 
-            // ---------- Список устройств (под мини-плеером) ----------
+            // ---------- Device list (below the mini player) ----------
             Column {
                 x: 14
                 y: bar.expandedSize.height - 8
@@ -638,7 +638,7 @@ Window {
                     height: bar.deviceRowHeight
                     verticalAlignment: Text.AlignVCenter
                     leftPadding: 10
-                    text: "Устройств нет — откройте Spotify на телефоне или компьютере"
+                    text: "No devices: open Spotify on your phone or computer"
                     color: Theme.textDim
                     font.pixelSize: 12
                 }
@@ -652,7 +652,7 @@ Window {
                         height: bar.deviceRowHeight
                         hoverEnabled: true
                         focusPolicy: Qt.NoFocus
-                        // Строки выезжают по очереди.
+                        // Rows slide in one after another.
                         opacity: 0
                         transform: Translate { id: deviceShift; x: -12 }
                         Component.onCompleted: deviceAppear.start()
@@ -706,9 +706,9 @@ Window {
             }
         }
 
-        // ---------- Вращающееся цветное кольцо по краю капсулы ----------
-        // Кольцо = прямоугольник со скруглением минус такой же поменьше внутри (правило
-        // заливки OddEven вырезает середину). Заливка — конический градиент, его угол крутится.
+        // ---------- Spinning coloured ring along the capsule edge ----------
+        // Ring = a rounded rectangle minus a slightly smaller one inside (the OddEven
+        // fill rule cuts out the middle). The fill is a conical gradient whose angle rotates.
         Shape {
             id: ring
             anchors.fill: island
@@ -752,7 +752,7 @@ Window {
             }
         }
 
-        // ---------- Блик: светлая полоса пробегает по капсуле ----------
+        // ---------- Highlight: a light band runs across the capsule ----------
         Item {
             id: shineLayer
             anchors.fill: island
@@ -790,9 +790,9 @@ Window {
             easing.type: Easing.InOutQuad
         }
 
-        // ---------- Искры при смене трека ----------
-        // Система частиц работает только во время «вспышки» (~1,4 с): постоянно запущенная
-        // она заставляла бы окно перерисовываться без остановки.
+        // ---------- Sparks on a track change ----------
+        // The particle system runs only during a "flash" (~1.4 s): if it ran constantly
+        // the window would have to redraw nonstop.
         ParticleSystem {
             id: sparks
             anchors.fill: parent
@@ -804,8 +804,8 @@ Window {
             id: sparkEmitter
             system: sparks
             anchors.fill: island
-            enabled: false          // только залпами (burst), без постоянного потока
-            shape: EllipseShape { fill: false }   // искры вылетают с контура капсулы
+            enabled: false          // bursts only, no constant stream
+            shape: EllipseShape { fill: false }   // sparks fly out from the capsule outline
             lifeSpan: 900
             lifeSpanVariation: 300
             size: 9
@@ -822,7 +822,7 @@ Window {
             entryEffect: ImageParticle.Scale
         }
 
-        // ---------- Реакция на события плеера ----------
+        // ---------- Reacting to player events ----------
         Connections {
             target: bar.player
             function onTrackChanged() {
@@ -830,13 +830,13 @@ Window {
                 flash.restart()
                 shineAnim.restart()
                 sparksTimer.restart()
-                if (!bar.expanded && bar.hasTrack) {   // уведомление «Сейчас играет»
+                if (!bar.expanded && bar.hasTrack) {   // the "Now playing" notification
                     bar.peeking = true
                     peekTimer.restart()
                 }
             }
             function onStateChanged() {
-                // Заиграло — по капсуле пробегает блик.
+                // Playback started: a highlight runs across the capsule.
                 if (bar.player.isPlaying && !bar.wasPlaying)
                     shineAnim.restart()
                 bar.wasPlaying = bar.player.isPlaying
@@ -855,7 +855,7 @@ Window {
     }
     property bool wasPlaying: false
 
-    // Громкость: значок и полоска (показывается в капсуле, пока крутят колесо).
+    // Volume: an icon and a bar (shown in the capsule while the wheel is turned).
     component VolumeMeter: Item {
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: Theme.fast } }
@@ -894,7 +894,7 @@ Window {
         }
     }
 
-    // Кнопка панели: обычная IconButton + «волна» (кольцо расходится от кнопки при нажатии).
+    // Panel button: a regular IconButton + a "ripple" (a ring spreads from the button when pressed).
     component PanelButton: IconButton {
         id: pbtn
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined

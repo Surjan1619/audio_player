@@ -8,7 +8,7 @@
 #include <memory>
 
 namespace {
-constexpr qint64 kSlowFrameMs = 50;   // кадр дольше — глаз заметит подёргивание
+constexpr qint64 kSlowFrameMs = 50;   // a longer frame is a visible stutter
 constexpr int kLagTickMs = 10;
 constexpr qint64 kLagReportMs = 80;
 
@@ -23,13 +23,13 @@ FrameMonitor::FrameMonitor(QQuickWindow *mainWindow, QObject *parent)
     : QObject(parent)
     , m_main(mainWindow)
 {
-    qInfo() << "Датчик рывков включён: пишу только заминки";
+    qInfo() << "Stutter detector enabled: reporting hitches only";
     m_lagTimer.setTimerType(Qt::PreciseTimer);
     m_lagTimer.setInterval(kLagTickMs);
     connect(&m_lagTimer, &QTimer::timeout, this, [this] {
         const qint64 late = m_lagClock.restart() - kLagTickMs;
         if (late > kLagReportMs)
-            qInfo().noquote() << QStringLiteral("[рывки] основной поток был занят %1 мс (главное окно: %2)")
+            qInfo().noquote() << QStringLiteral("[stutter] GUI thread was busy for %1 ms (main window: %2)")
                                      .arg(late).arg(mainState());
     });
     m_lagClock.start();
@@ -38,8 +38,8 @@ FrameMonitor::FrameMonitor(QQuickWindow *mainWindow, QObject *parent)
 
 void FrameMonitor::watch(QQuickWindow *window, const QString &name)
 {
-    // Сигналы ниже приходят в потоке отрисовки (у каждого окна он свой), поэтому время
-    // начала кадра храним в atomic, а печатать отправляем в основной поток (QueuedConnection).
+    // The signals below arrive on the render thread (each window has its own), so the frame start
+    // time is kept in an atomic, and printing is sent to the GUI thread (QueuedConnection).
     auto frameStart = std::make_shared<std::atomic<qint64>>(0);
     connect(window, &QQuickWindow::beforeSynchronizing, this, [frameStart] {
         frameStart->store(nowMs());
@@ -57,18 +57,18 @@ void FrameMonitor::watch(QQuickWindow *window, const QString &name)
 
 void FrameMonitor::reportSlowFrame(const QString &name, qint64 ms)
 {
-    qInfo().noquote() << QStringLiteral("[рывки] %1: кадр рисовался %2 мс (главное окно: %3)")
+    qInfo().noquote() << QStringLiteral("[stutter] %1: frame took %2 ms (main window: %3)")
                              .arg(name).arg(ms).arg(mainState());
 }
 
 QString FrameMonitor::mainState() const
 {
     if (!m_main->isVisible())
-        return QStringLiteral("спрятано");
+        return QStringLiteral("hidden");
     switch (m_main->visibility()) {
-    case QWindow::Minimized: return QStringLiteral("свёрнуто");
-    case QWindow::Hidden: return QStringLiteral("спрятано");
+    case QWindow::Minimized: return QStringLiteral("minimized");
+    case QWindow::Hidden: return QStringLiteral("hidden");
     default: break;
     }
-    return m_main->isActive() ? QStringLiteral("видно, активно") : QStringLiteral("видно, не активно");
+    return m_main->isActive() ? QStringLiteral("visible, active") : QStringLiteral("visible, inactive");
 }

@@ -5,7 +5,7 @@
 namespace spotify {
 
 namespace {
-// В ответах Spotify картинки — массив [{url, width, height}, …], первая — самая большая.
+// In Spotify responses images are an array [{url, width, height}, …]; the first is the largest.
 QUrl firstImage(const QJsonObject &obj)
 {
     const QJsonArray images = obj.value("images").toArray();
@@ -71,8 +71,8 @@ Playlist Playlist::fromJson(const QJsonObject &obj)
     p.uri = obj.value("uri").toString();
     p.name = obj.value("name").toString();
     p.imageUrl = firstImage(obj);
-    // Количество треков: раньше поле называлось "tracks", в новых ответах встречается "items".
-    // Читаем оба, чтобы не сломаться при изменении API.
+    // Track count: the field used to be called "tracks", newer responses use "items".
+    // Read both so we do not break when the API changes.
     const QJsonObject counter = obj.contains("items") ? obj.value("items").toObject()
                                                       : obj.value("tracks").toObject();
     p.trackCount = counter.value("total").toInt();
@@ -83,10 +83,10 @@ Playlist Playlist::fromJson(const QJsonObject &obj)
 Page<Playlist> playlistPageFromJson(const QJsonObject &response)
 {
     Page<Playlist> page;
-    page.next = response.value("next").toString();   // null → пустая строка
+    page.next = response.value("next").toString();   // null → empty string
     page.total = response.value("total").toInt();
     for (const QJsonValue &v : response.value("items").toArray()) {
-        if (v.isObject())   // бывает null, если плейлист недоступен
+        if (v.isObject())   // can be null if the playlist is unavailable
             page.items.append(Playlist::fromJson(v.toObject()));
     }
     return page;
@@ -99,15 +99,15 @@ Page<Track> trackPageFromJson(const QJsonObject &response)
     page.total = response.value("total").toInt();
     for (const QJsonValue &v : response.value("items").toArray()) {
         const QJsonObject wrapper = v.toObject();
-        // В 2026 Spotify переименовал поле "track" в "item"; читаем оба.
+        // In 2026 Spotify renamed the "track" field to "item"; read both.
         const QJsonValue inner = wrapper.contains("item") ? wrapper.value("item")
                                                           : wrapper.value("track");
         if (!inner.isObject())
-            continue;   // null — трек удалён из Spotify
+            continue;   // null: the track was removed from Spotify
         const QJsonObject obj = inner.toObject();
         const QString type = obj.value("type").toString();
         if (!type.isEmpty() && type != QLatin1String("track"))
-            continue;   // эпизод подкаста — пока не показываем
+            continue;   // a podcast episode: not shown yet
         page.items.append(Track::fromJson(obj));
     }
     return page;
@@ -130,8 +130,8 @@ Page<Track> albumTrackPageFromJson(const QJsonObject &response, const Album &alb
 
 SearchResults SearchResults::fromJson(const QJsonObject &response)
 {
-    // Каждый тип — отдельная «страница»: {"tracks": {"items": […]}, "artists": {…}, …}.
-    // В списках бывают null (недоступные элементы) — их пропускаем.
+    // Each type is a separate "page": {"tracks": {"items": […]}, "artists": {…}, …}.
+    // Lists may contain null (unavailable items); skip them.
     const auto items = [&](const char *key) { return response.value(key).toObject().value("items").toArray(); };
     SearchResults r;
     for (const QJsonValue &v : items("tracks"))
@@ -156,9 +156,9 @@ Device Device::fromJson(const QJsonObject &obj)
     d.name = obj.value("name").toString();
     d.type = obj.value("type").toString();
     d.isActive = obj.value("is_active").toBool();
-    // volume_percent может быть null — тогда toInt(-1) вернёт -1
+    // volume_percent may be null; then toInt(-1) returns -1
     d.volumePercent = obj.value("volume_percent").toInt(-1);
-    // Если поля нет (старые ответы) — считаем, что можно, раз громкость вообще известна.
+    // If the field is missing (older responses), assume it is allowed since the volume is known at all.
     d.supportsVolume = obj.value("supports_volume").toBool(d.volumePercent >= 0);
     return d;
 }
@@ -180,8 +180,8 @@ PlaybackState PlaybackState::fromJson(const QJsonObject &obj)
     s.repeat = obj.value("repeat_state").toString(QStringLiteral("off"));
     s.device = Device::fromJson(obj.value("device").toObject());
 
-    // "item" — это трек, только если currently_playing_type == "track".
-    // Для рекламы item == null, для подкаста там эпизод с другой структурой.
+    // "item" is a track only if currently_playing_type == "track".
+    // For ads item == null; for podcasts it is an episode with a different structure.
     const QJsonValue item = obj.value("item");
     const QString type = obj.value("currently_playing_type").toString(QStringLiteral("track"));
     if (item.isObject() && type == QLatin1String("track"))

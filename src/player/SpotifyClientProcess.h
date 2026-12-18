@@ -5,36 +5,36 @@
 #include <QString>
 #include <QtQml/qqmlregistration.h>
 
-// Официальный клиент Spotify как «динамик» в фоне.
+// The official Spotify client as a "speaker" in the background.
 //
-// Запасной путь, когда librespot не работает (Spotify не выдаёт ему ключи для вашего аккаунта):
-// наша программа сама запускает установленный Spotify (/usr/bin/spotify), а PlayerController
-// переносит на него воспроизведение. Звук играет официальный клиент — это полностью в рамках
-// правил Spotify. Управляете вы только нашей программой.
+// A fallback for when librespot does not work (Spotify does not give it keys for your account):
+// our program starts the installed Spotify (/usr/bin/spotify) itself, and PlayerController
+// moves playback to it. The audio is played by the official client, fully within
+// Spotify's rules. You control it through our program only.
 //
-// Цена: официальный клиент — это встроенный Chromium, 300–600 МБ памяти.
+// The cost: the official client is an embedded Chromium, 300–600 MB of memory.
 //
-// Поведение:
-//   • Spotify уже запущен вами — ничего не запускаем и при выходе не закрываем;
-//   • запустили мы — при выходе из нашей программы закрываем его (чтобы не висел зря);
-//   • окно: флаг --minimized на Linux не работает (так написано в справке Spotify), поэтому,
-//     если установлен xdotool (`sudo apt install xdotool`), сворачиваем окно им. Spotify работает
-//     через XWayland, а там сворачивать чужие окна можно; в «чистом» Wayland — нельзя.
-//   • закрыли окно Spotify сами — не перезапускаем: значит, так и хотели.
+// Behaviour:
+//   • Spotify is already running (you started it): we start nothing and do not close it on exit;
+//   • we started it: it is closed when our program exits (so it does not linger);
+//   • window: the --minimized flag does not work on Linux (Spotify's own help says so), so
+//     if xdotool is installed (`sudo apt install xdotool`), we minimize the window with it. Spotify runs
+//     through XWayland, where minimizing other apps' windows is allowed; on pure Wayland it is not.
+//   • you closed the Spotify window yourself: we do not restart it, that is what you wanted.
 class SpotifyClientProcess : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("Создаётся в main.cpp")
+    QML_UNCREATABLE("Created in main.cpp")
 
     Q_PROPERTY(State state READ state NOTIFY stateChanged)
     Q_PROPERTY(bool startedByUs READ startedByUs NOTIFY stateChanged)
 
 public:
     enum class State {
-        NotInstalled,   // spotify не найден
+        NotInstalled,   // spotify not found
         Stopped,
-        Running,        // процесс работает (наш или запущенный вами)
+        Running,        // the process is running (ours or started by you)
     };
     Q_ENUM(State)
 
@@ -44,17 +44,17 @@ public:
     State state() const { return m_state; }
     bool startedByUs() const { return m_startedByUs; }
 
-    // Имя устройства, под которым официальный клиент виден в Spotify Connect (имя компьютера).
+    // Device name under which the official client is visible in Spotify Connect (the computer name).
     static QString deviceName();
 
     Q_INVOKABLE void start();
-    Q_INVOKABLE void stop();   // закрывает Spotify, только если его запустили мы
+    Q_INVOKABLE void stop();   // closes Spotify only if we started it
 
 signals:
     void stateChanged();
 
 private:
-    static bool isAlreadyRunning();   // ищем процесс «spotify» этого пользователя в /proc
+    static bool isAlreadyRunning();   // look for this user's "spotify" process in /proc
     void minimizeWindow();
     void setState(State state);
 

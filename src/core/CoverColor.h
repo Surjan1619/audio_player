@@ -9,15 +9,15 @@
 class QImage;
 class QNetworkAccessManager;
 
-// «Главный цвет» обложки — для фона шапки плейлиста, карточки «Сейчас играет»
-// и свечения панели вверху. В QML:
+// The "main colour" of a cover, used for the playlist header background, the "Now playing" card
+// and the glow of the top bar. In QML:
 //
 //     CoverColor { id: mood; source: player.coverUrl }
 //     … color: mood.ready ? mood.color : Theme.accent
 //
-// Картинка скачивается (через тот же дисковый кэш, что и обложки), уменьшается до 48×48,
-// и по пикселям выбирается самый «заметный» оттенок. Результат запоминается по адресу,
-// поэтому повторно обложка не считается.
+// The image is downloaded (through the same disk cache as the covers), scaled down to 48×48,
+// and the most "noticeable" hue is picked from its pixels. The result is remembered per URL,
+// so a cover is never processed twice.
 class CoverColor : public QObject
 {
     Q_OBJECT
@@ -35,8 +35,8 @@ public:
     QColor color() const { return m_color; }
     bool ready() const { return m_color.isValid(); }
 
-    // Сам алгоритм — отдельно и без сети, чтобы его можно было проверить тестом.
-    // Возвращает цвет, пригодный для тёмного интерфейса (не слишком тёмный и не белый).
+    // The algorithm itself lives separately and without networking, so it can be unit-tested.
+    // Returns a colour that suits a dark UI (not too dark and not white).
     static QColor dominantColor(const QImage &image);
 
 signals:
@@ -50,8 +50,8 @@ private:
     QColor m_color;
 };
 
-// Общая для всех CoverColor часть: сеть и кэш готовых цветов. Создаётся при первом
-// обращении и живёт, пока живёт приложение (родитель — QCoreApplication).
+// The part shared by all CoverColor items: networking and the cache of computed colours.
+// Created on first use and lives as long as the application (its parent is QCoreApplication).
 class CoverColorService : public QObject
 {
     Q_OBJECT
@@ -59,7 +59,7 @@ class CoverColorService : public QObject
 public:
     static CoverColorService *instance();
 
-    // Цвет уже посчитан? Тогда сразу вернём; иначе начнём считать и пришлём colorReady.
+    // Colour already computed? Return it right away; otherwise start computing and emit colorReady.
     QColor cached(const QUrl &url) const { return m_cache.value(url); }
     void request(const QUrl &url);
 
@@ -71,5 +71,5 @@ private:
 
     QNetworkAccessManager *m_network;
     QHash<QUrl, QColor> m_cache;
-    QHash<QUrl, bool> m_pending;   // уже скачивается — второй раз не просим
+    QHash<QUrl, bool> m_pending;   // already downloading: don't request it twice
 };

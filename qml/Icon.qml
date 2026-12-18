@@ -1,10 +1,10 @@
 import QtQuick
 import QtQuick.Shapes
 
-// Векторная иконка: рисуется по SVG-пути, поэтому чёткая при любом размере и любом цвете.
-// Использование: Icon { name: "play"; size: 20; color: "white" }
+// Vector icon: drawn from an SVG path, so it is sharp at any size and in any colour.
+// Usage: Icon { name: "play"; size: 20; color: "white" }
 //
-// Пути взяты из Material Icons (Google, лицензия Apache 2.0), холст 24×24.
+// The paths come from Material Icons (Google, Apache 2.0 licence), 24×24 canvas.
 Item {
     id: icon
     property string name
@@ -41,11 +41,11 @@ Item {
         height: 24
         anchors.centerIn: parent
         scale: icon.size / 24
-        // CurveRenderer рисует кривые сглаженно прямо на видеокарте — края чистые при любом масштабе.
+        // CurveRenderer draws curves antialiased right on the GPU: clean edges at any scale.
         preferredRendererType: Shape.CurveRenderer
 
         ShapePath {
-            strokeWidth: -1              // без обводки — только заливка
+            strokeWidth: -1              // no stroke, fill only
             strokeColor: "transparent"
             fillColor: icon.color
             PathSvg { path: icon.paths[icon.name] ?? "" }

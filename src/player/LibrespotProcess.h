@@ -7,36 +7,36 @@
 #include <QTimer>
 #include <QtQml/qqmlregistration.h>
 
-// Свой «динамик» Spotify Connect на этом компьютере.
+// Our own Spotify Connect "speaker" on this computer.
 //
-// Spotify Web API сам звук не отдаёт — он только командует устройствами. Чтобы программа
-// играла музыку без телефона и без официального клиента, мы запускаем рядом librespot —
-// open-source клиент Spotify Connect (Rust). Он появляется в списке устройств под именем
-// «Audio Player (…)», а PlayerController переносит воспроизведение на него.
+// The Spotify Web API does not stream audio; it only controls devices. So that the program can
+// play music without a phone or the official client, we run librespot next to it, an
+// open-source Spotify Connect client (Rust). It shows up in the device list as
+// "Audio Player (…)", and PlayerController moves playback to it.
 //
-// librespot — отдельный ПРОЦЕСС (не поток): мы запускаем его через QProcess, читаем его вывод,
-// перезапускаем при падении и останавливаем при выходе из программы.
+// librespot is a separate PROCESS (not a thread): we start it with QProcess, read its output,
+// restart it when it crashes and stop it when the program exits.
 //
-// Вход librespot в аккаунт — его СОБСТВЕННЫЙ, не наш токен:
-//   • первый запуск: librespot сам открывает браузер (флаг --enable-oauth), вы один раз жмёте
-//     «Принять»; он сохраняет свои учётные данные в ~/.cache/audio_player/audio_player/librespot/credentials.json;
-//   • дальше входит сам по этому файлу, браузер не нужен.
-// Почему не наш токен: Spotify пускает учётные данные из токена стороннего приложения только
-// в часть сервисов, а подключение к Spotify Connect отклоняет с INVALID_CREDENTIALS.
+// librespot logs in with ITS OWN credentials, not our token:
+//   • first run: librespot opens the browser itself (the --enable-oauth flag), you click
+//     "Accept" once; it saves its credentials to ~/.cache/audio_player/audio_player/librespot/credentials.json;
+//   • after that it logs in with that file, no browser needed.
+// Why not our token: Spotify accepts credentials from a third-party app token only for
+// some services, and rejects the Spotify Connect connection with INVALID_CREDENTIALS.
 //
-// Ограничения: нужен Premium; librespot неофициальный и может временно ломаться,
-// когда Spotify меняет протокол (см. docs/ARCHITECTURE.md → «Звук»).
+// Limitations: Premium is required; librespot is unofficial and may break for a while
+// when Spotify changes its protocol (see docs/ARCHITECTURE.md → "Audio").
 //
-// Известная проблема (librespot issue #1649): некоторым аккаунтам, чаще новым, Spotify отказывает
-// в ключах расшифровки аудио («error audio key 0 1»). Тогда каждый трек не загружается и librespot
-// перескакивает к следующему без конца. Мы это распознаём: останавливаем librespot, запоминаем
-// в настройках, что он выключен, и программа работает как пульт для других устройств.
-// Включить снова: ./build/audio_player --enable-librespot
+// Known issue (librespot issue #1649): Spotify refuses audio decryption keys to some accounts,
+// more often new ones ("error audio key 0 1"). Then no track loads and librespot keeps
+// skipping to the next one forever. We detect this: stop librespot, remember in the
+// settings that it is disabled, and the program works as a remote for other devices.
+// Re-enable: ./build/audio_player --enable-librespot
 class LibrespotProcess : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("Создаётся в main.cpp")
+    QML_UNCREATABLE("Created in main.cpp")
 
     Q_PROPERTY(State state READ state NOTIFY stateChanged)
     Q_PROPERTY(QString errorString READ errorString NOTIFY stateChanged)
@@ -44,12 +44,12 @@ class LibrespotProcess : public QObject
 
 public:
     enum class State {
-        NotInstalled,   // librespot не найден
+        NotInstalled,   // librespot not found
         Stopped,
-        Starting,       // процесс запущен, ждём входа (возможно — подтверждения в браузере)
-        Running,        // вошёл и готов играть
-        Failed,         // несколько падений подряд — сдались
-        Disabled,       // выключен: Spotify не выдаёт этому аккаунту ключи расшифровки (см. ниже)
+        Starting,       // process started, waiting for login (possibly a confirmation in the browser)
+        Running,        // logged in and ready to play
+        Failed,         // several crashes in a row: gave up
+        Disabled,       // disabled: Spotify does not give this account decryption keys (see below)
     };
     Q_ENUM(State)
 
@@ -60,13 +60,13 @@ public:
     QString errorString() const { return m_errorString; }
     QString deviceName() const;
 
-    // Путь к librespot: PATH или ~/.cargo/bin (туда ставит `cargo install`). Пусто — не найден.
+    // Path to librespot: PATH or ~/.cargo/bin (where `cargo install` puts it). Empty = not found.
     static QString findExecutable();
 
     Q_INVOKABLE void start();
     Q_INVOKABLE void stop();
 
-    // Включён ли librespot в настройках (выключается сам при отказе в ключах).
+    // Whether librespot is enabled in the settings (disabled automatically when keys are refused).
     static bool isEnabledInSettings();
     static void setEnabledInSettings(bool enabled);
 
@@ -83,13 +83,13 @@ private:
 
     QProcess m_process;
     QTimer m_restartTimer;
-    QElapsedTimer m_uptime;      // сколько проработал текущий запуск
+    QElapsedTimer m_uptime;      // how long the current run has been up
     QString m_executable;
     State m_state = State::Stopped;
     QString m_errorString;
-    QByteArray m_outputBuffer;   // вывод приходит кусками — собираем до конца строки
-    int m_failures = 0;          // падений подряд (для паузы перед перезапуском)
-    bool m_badCredentials = false;   // Spotify отклонил сохранённый вход — удалить и войти заново
-    int m_audioKeyErrors = 0;        // отказов в ключе расшифровки за текущий запуск
-    bool m_stopping = false;     // мы сами остановили процесс — не перезапускать
+    QByteArray m_outputBuffer;   // output arrives in chunks: collect it up to the end of a line
+    int m_failures = 0;          // crashes in a row (for the delay before a restart)
+    bool m_badCredentials = false;   // Spotify rejected the saved login: delete it and log in again
+    int m_audioKeyErrors = 0;        // decryption key refusals during the current run
+    bool m_stopping = false;     // we stopped the process ourselves: do not restart
 };

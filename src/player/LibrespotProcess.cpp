@@ -7,9 +7,9 @@
 #include <QSysInfo>
 
 namespace {
-constexpr int kMaxFailures = 5;          // после стольких падений подряд перестаём перезапускать
-constexpr qint64 kStableUptimeMs = 30000; // проработал дольше — значит, падение «случайное», счётчик с нуля
-constexpr int kMaxAudioKeyErrors = 3;    // столько отказов в ключе подряд — это не случайность
+constexpr int kMaxFailures = 5;          // after this many crashes in a row we stop restarting
+constexpr qint64 kStableUptimeMs = 30000; // ran longer than this: the crash was "random", reset the counter
+constexpr int kMaxAudioKeyErrors = 3;    // this many key refusals in a row is no accident
 constexpr auto kEnabledKey = "librespot/enabled";
 }
 
@@ -32,16 +32,16 @@ LibrespotProcess::LibrespotProcess(QObject *parent)
     if (m_executable.isEmpty())
         m_state = State::NotInstalled;
     else if (!isEnabledInSettings())
-        setState(State::Disabled, QStringLiteral("Выключен: Spotify не выдаёт этому аккаунту ключи "
-                                                 "для librespot. Включить: --enable-librespot"));
+        setState(State::Disabled, QStringLiteral("Disabled: Spotify does not give this account keys "
+                                                 "for librespot. Re-enable: --enable-librespot"));
 
-    // stdout и stderr — в один поток: librespot пишет лог в stderr, а «Browse to:» — в stdout.
+    // stdout and stderr into one stream: librespot logs to stderr, but "Browse to:" goes to stdout.
     m_process.setProcessChannelMode(QProcess::MergedChannels);
     connect(&m_process, &QProcess::readyRead, this, &LibrespotProcess::onOutput);
     connect(&m_process, &QProcess::finished, this, &LibrespotProcess::onFinished);
     connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart)
-            setState(State::Failed, QStringLiteral("Не удалось запустить %1").arg(m_executable));
+            setState(State::Failed, QStringLiteral("Could not start %1").arg(m_executable));
     });
 
     m_restartTimer.setSingleShot(true);
@@ -55,7 +55,7 @@ LibrespotProcess::~LibrespotProcess()
 
 QString LibrespotProcess::findExecutable()
 {
-    // Сначала обычный поиск в PATH, потом ~/.cargo/bin — его часто нет в PATH у GUI-программ.
+    // First a normal PATH lookup, then ~/.cargo/bin, which GUI programs often lack in PATH.
     QString path = QStandardPaths::findExecutable(QStringLiteral("librespot"));
     if (path.isEmpty()) {
         path = QStandardPaths::findExecutable(QStringLiteral("librespot"),
@@ -66,13 +66,13 @@ QString LibrespotProcess::findExecutable()
 
 QString LibrespotProcess::deviceName() const
 {
-    // Имя, под которым librespot появится в списке устройств Spotify.
+    // The name under which librespot appears in the Spotify device list.
     return QStringLiteral("Audio Player (%1)").arg(QSysInfo::machineHostName());
 }
 
 QString LibrespotProcess::cacheDir() const
 {
-    // ~/.cache/audio_player/audio_player/librespot — здесь librespot хранит свои учётные данные и громкость.
+    // ~/.cache/audio_player/audio_player/librespot: librespot keeps its credentials and volume here.
     return QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
            + QStringLiteral("/librespot");
 }
@@ -100,15 +100,15 @@ void LibrespotProcess::launch()
     const QStringList args = {
         QStringLiteral("--name"), deviceName(),
         QStringLiteral("--device-type"), QStringLiteral("computer"),
-        QStringLiteral("--backend"), QStringLiteral("pulseaudio"),   // в Ubuntu это PipeWire
+        QStringLiteral("--backend"), QStringLiteral("pulseaudio"),   // on Ubuntu this is PipeWire
         QStringLiteral("--bitrate"), QStringLiteral("320"),
         QStringLiteral("--cache"), cacheDir(),
-        // Есть сохранённый вход — librespot использует его; нет — откроет браузер для входа.
+        // A saved login exists: librespot uses it; otherwise it opens the browser to log in.
         QStringLiteral("--enable-oauth"),
-        // Не сохранять аудио на диск: кэширование контента запрещено правилами Spotify,
-        // и нам оно не нужно.
+        // Do not store audio on disk: caching content is against Spotify's rules,
+        // and we do not need it.
         QStringLiteral("--disable-audio-cache"),
-        // Не объявлять устройство в локальной сети (zeroconf): управляем им только мы.
+        // Do not announce the device on the local network (zeroconf): only we control it.
         QStringLiteral("--disable-discovery"),
         QStringLiteral("--initial-volume"), QStringLiteral("70"),
     };
@@ -117,10 +117,10 @@ void LibrespotProcess::launch()
     m_badCredentials = false;
     m_audioKeyErrors = 0;
     setState(State::Starting,
-             firstLogin ? QStringLiteral("Первый запуск: подтвердите вход librespot в браузере")
+             firstLogin ? QStringLiteral("First run: confirm the librespot login in the browser")
                         : QString());
-    qInfo().noquote() << "librespot: запуск" << (firstLogin ? "(вход через браузер)"
-                                                            : "(сохранённый вход)");
+    qInfo().noquote() << "librespot: starting" << (firstLogin ? "(browser login)"
+                                                            : "(saved login)");
     m_uptime.start();
     m_process.start(m_executable, args);
 }
@@ -134,9 +134,9 @@ void LibrespotProcess::stop()
         return;
     }
     m_stopping = true;
-    m_process.terminate();                 // вежливо: SIGTERM
+    m_process.terminate();                 // politely: SIGTERM
     if (!m_process.waitForFinished(2000))
-        m_process.kill();                  // не послушался за 2 с — принудительно
+        m_process.kill();                  // did not obey within 2 s: force it
     setState(State::Stopped);
 }
 
@@ -144,7 +144,7 @@ void LibrespotProcess::onOutput()
 {
     m_outputBuffer += m_process.readAll();
 
-    // Разбираем вывод построчно; неполную последнюю строку оставляем до следующего куска.
+    // Parse the output line by line; keep an incomplete last line until the next chunk.
     qsizetype newline;
     while ((newline = m_outputBuffer.indexOf('\n')) >= 0) {
         const QString line = QString::fromUtf8(m_outputBuffer.left(newline)).trimmed();
@@ -152,38 +152,38 @@ void LibrespotProcess::onOutput()
         if (line.isEmpty())
             continue;
 
-        // Подробный лог librespot — только с переменной AUDIO_PLAYER_DEBUG=1,
-        // ошибки и предупреждения — всегда.
+        // The verbose librespot log only with AUDIO_PLAYER_DEBUG=1,
+        // errors and warnings always.
         if (qEnvironmentVariableIsSet("AUDIO_PLAYER_DEBUG")
             || line.contains(QLatin1String(" ERROR ")) || line.contains(QLatin1String(" WARN "))) {
             qInfo().noquote() << "librespot:" << line;
         }
 
         if (line.contains(QLatin1String("error audio key"))) {
-            // Spotify отказал в ключе расшифровки. Один раз бывает (сбой сети),
-            // несколько подряд — значит, этому аккаунту ключи для librespot не выдают.
+            // Spotify refused a decryption key. Once can happen (network glitch),
+            // several in a row means this account is not given keys for librespot.
             if (++m_audioKeyErrors >= kMaxAudioKeyErrors) {
                 setEnabledInSettings(false);
                 stop();
                 setState(State::Disabled,
-                         QStringLiteral("Spotify не выдаёт этому аккаунту ключи расшифровки для "
-                                        "librespot (известная проблема, librespot #1649). Свой звук "
-                                        "выключен — играйте через телефон или официальный клиент. "
-                                        "Попробовать снова: --enable-librespot"));
-                qWarning().noquote() << "librespot выключен:" << m_errorString;
-                return;   // процесс остановлен — дальше разбирать нечего
+                         QStringLiteral("Spotify does not give this account decryption keys for "
+                                        "librespot (known issue, librespot #1649). Built-in audio "
+                                        "is disabled: play through your phone or the official client. "
+                                        "Try again: --enable-librespot"));
+                qWarning().noquote() << "librespot disabled:" << m_errorString;
+                return;   // the process is stopped: nothing more to parse
             }
         } else if (line.contains(QLatin1String("Unable to load key"))) {
-            // То же событие, вторая строка лога — не считаем дважды.
+            // The same event, second log line: do not count it twice.
         } else if (line.contains(QLatin1String("INVALID_CREDENTIALS"))
             || line.contains(QLatin1String("Bad credentials"))) {
             m_badCredentials = true;
         } else if (line.contains(QLatin1String("Authenticated as"))) {
-            // Вход в аккаунт прошёл. Счётчик падений здесь НЕ обнуляем: после входа librespot
-            // ещё подключается к Spotify Connect, и это тоже может не получиться.
+            // Login succeeded. The failure counter is NOT reset here: after login librespot
+            // still connects to Spotify Connect, and that can fail too.
             setState(State::Running);
         } else if (line.startsWith(QLatin1String("Browse to:"))) {
-            qInfo().noquote() << "librespot: подтвердите вход в браузере (один раз)";
+            qInfo().noquote() << "librespot: confirm the login in the browser (once)";
         }
     }
 }
@@ -195,29 +195,29 @@ void LibrespotProcess::onFinished(int exitCode, QProcess::ExitStatus status)
         return;
     }
 
-    // Долго проработал и упал — это не «падает сразу», начинаем считать заново.
+    // Ran for a long time and then crashed: that is not "crashes right away", start counting again.
     if (m_uptime.elapsed() > kStableUptimeMs)
         m_failures = 0;
     ++m_failures;
-    qWarning() << "librespot завершился: код" << exitCode
-               << (status == QProcess::CrashExit ? "(упал)" : "")
-               << "— попытка" << m_failures << "из" << kMaxFailures;
+    qWarning() << "librespot exited: code" << exitCode
+               << (status == QProcess::CrashExit ? "(crashed)" : "")
+               << "- attempt" << m_failures << "of" << kMaxFailures;
 
-    // Spotify отклонил сохранённый вход — удаляем его: следующий запуск откроет браузер.
+    // Spotify rejected the saved login: delete it, the next run will open the browser.
     if (m_badCredentials) {
         QFile::remove(credentialsFile());
-        qInfo() << "librespot: сохранённый вход отклонён, следующий запуск попросит войти в браузере";
+        qInfo() << "librespot: saved login rejected, the next run will ask to log in in the browser";
     }
 
     if (m_failures >= kMaxFailures) {
-        setState(State::Failed, QStringLiteral("librespot не запускается. Запустите программу с "
-                                               "AUDIO_PLAYER_DEBUG=1, чтобы увидеть его лог."));
+        setState(State::Failed, QStringLiteral("librespot does not start. Run the program with "
+                                               "AUDIO_PLAYER_DEBUG=1 to see its log."));
         return;
     }
 
-    // Пауза растёт: 2 с, 4 с, 8 с, 16 с — чтобы не долбить Spotify перезапусками.
+    // The delay grows: 2 s, 4 s, 8 s, 16 s, so we do not hammer Spotify with restarts.
     const int delayMs = 2000 * (1 << (m_failures - 1));
-    setState(State::Starting, QStringLiteral("Перезапуск librespot через %1 с").arg(delayMs / 1000));
+    setState(State::Starting, QStringLiteral("Restarting librespot in %1 s").arg(delayMs / 1000));
     m_restartTimer.start(delayMs);
 }
 

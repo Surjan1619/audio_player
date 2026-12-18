@@ -10,23 +10,23 @@ class QOAuthHttpServerReplyHandler;
 class Settings;
 class TokenStore;
 
-// Вход в Spotify по OAuth 2.0 Authorization Code + PKCE (схема — в docs/ARCHITECTURE.md).
+// Spotify login via OAuth 2.0 Authorization Code + PKCE (the flow is in docs/ARCHITECTURE.md).
 //
-// Что делает класс:
-//   login()   — открывает браузер со страницей Spotify «Разрешить доступ?»,
-//               ловит ответ на http://127.0.0.1:8888/callback и получает токены;
-//   при старте — restoreSession(): если в keyring есть refresh-токен, тихо получает новый
-//               access-токен без браузера;
-//   сам обновляет access-токен до истечения (он живёт 1 час);
-//   logout()  — забывает токены и удаляет их из keyring.
+// What the class does:
+//   login()   opens the browser with the Spotify "Allow access?" page,
+//               catches the answer at http://127.0.0.1:8888/callback and gets the tokens;
+//   at startup restoreSession(): if the keyring has a refresh token, quietly gets a new
+//               access token without the browser;
+//   refreshes the access token itself before it expires (it lives 1 hour);
+//   logout()  forgets the tokens and removes them from the keyring.
 //
-// QML видит этот класс как тип SpotifyAuth (макрос QML_ELEMENT) и может читать его свойства
-// (Q_PROPERTY) и вызывать методы с Q_INVOKABLE.
+// QML sees this class as the SpotifyAuth type (the QML_ELEMENT macro) and can read its properties
+// (Q_PROPERTY) and call Q_INVOKABLE methods.
 class SpotifyAuth : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("Создаётся в main.cpp")
+    QML_UNCREATABLE("Created in main.cpp")
 
     Q_PROPERTY(State state READ state NOTIFY stateChanged)
     Q_PROPERTY(QString userName READ userName NOTIFY userNameChanged)
@@ -34,11 +34,11 @@ class SpotifyAuth : public QObject
 
 public:
     enum class State {
-        LoggedOut,   // не вошли
-        LoggingIn,   // ждём браузер или обновляем токен
-        LoggedIn,    // есть рабочий access-токен
+        LoggedOut,   // not logged in
+        LoggingIn,   // waiting for the browser or refreshing the token
+        LoggedIn,    // a working access token is available
     };
-    Q_ENUM(State)   // чтобы QML понимал значения: SpotifyAuth.LoggedIn и т.п.
+    Q_ENUM(State)   // so QML understands the values: SpotifyAuth.LoggedIn and so on
 
     SpotifyAuth(Settings &settings, TokenStore &tokenStore, QObject *parent = nullptr);
     ~SpotifyAuth() override;
@@ -47,12 +47,12 @@ public:
     QString userName() const { return m_userName; }
     QString errorString() const { return m_errorString; }
 
-    // Текущий access-токен — для запросов к Web API (SpotifyApi).
+    // The current access token, for Web API requests (SpotifyApi).
     QString accessToken() const;
 
-    // Получить новый access-токен по refresh-токену прямо сейчас.
-    // SpotifyApi вызывает это, если сервер ответил 401 (токен истёк раньше, чем мы думали).
-    // Результат — сигнал accessTokenChanged().
+    // Get a new access token from the refresh token right now.
+    // SpotifyApi calls this when the server answered 401 (the token expired earlier than we thought).
+    // The result is the accessTokenChanged() signal.
     void refreshAccessToken();
 
     void restoreSession();
@@ -63,7 +63,7 @@ signals:
     void stateChanged();
     void userNameChanged();
     void errorStringChanged();
-    void accessTokenChanged();   // пришёл новый access-токен (вход, обновление)
+    void accessTokenChanged();   // a new access token arrived (login, refresh)
 
 private:
     void setState(State state);
@@ -71,7 +71,7 @@ private:
     void setError(const QString &message);
     void onTokenChanged(const QString &token);
     void onRequestFailed();
-    void fetchProfile();   // GET /v1/me — узнать имя пользователя (заодно проверка, что токен рабочий)
+    void fetchProfile();   // GET /v1/me: get the user name (and check that the token works)
 
     Settings &m_settings;
     TokenStore &m_tokenStore;

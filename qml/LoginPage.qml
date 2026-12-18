@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
 
-// Экран входа: медленно плывущие цветные «пятна» на фоне, логотип и кнопка.
+// Login screen: slowly floating coloured "blobs" in the background, the logo and a button.
 Item {
     id: page
     required property SpotifyAuth auth
@@ -10,9 +10,9 @@ Item {
 
     readonly property bool busy: auth.state === SpotifyAuth.LoggingIn
 
-    // Пятно — цветной круг, сильно размытый эффектом MultiEffect (blur), который бесконечно
-    // «дрейфует» туда-обратно. layer.enabled рисует круг в отдельную текстуру, к ней
-    // применяется эффект размытия — получается мягкое свечение без резких краёв.
+    // A blob is a coloured circle heavily blurred by MultiEffect (blur) that endlessly
+    // "drifts" back and forth. layer.enabled renders the circle into a separate texture, and
+    // the blur is applied to it, giving a soft glow without hard edges.
     component Blob: Rectangle {
         id: blob
         property color tint
@@ -27,7 +27,7 @@ Item {
             blur: 1.0
             blurMax: 64
         }
-        // Дрейф: сдвигаем пятно через Translate туда-обратно, бесконечно.
+        // Drift: move the blob back and forth with a Translate, endlessly.
         transform: Translate { id: drift }
         SequentialAnimation {
             running: true
@@ -60,7 +60,7 @@ Item {
             }
             Icon { anchors.centerIn: parent; name: "music"; size: 46; color: "white" }
 
-            // Лёгкая «пульсация» логотипа, пока ждём браузер.
+            // A light "pulse" of the logo while we wait for the browser.
             SequentialAnimation on scale {
                 running: page.busy
                 loops: Animation.Infinite
@@ -77,7 +77,7 @@ Item {
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: page.busy ? "Подтвердите вход в браузере…" : "Ваш Spotify — в своём окне"
+            text: page.busy ? "Confirm the login in your browser…" : "Your Spotify, in its own window"
             color: Theme.textDim
             font.pixelSize: Theme.fontTitle
         }
@@ -86,7 +86,7 @@ Item {
             id: loginButton
             anchors.horizontalCenter: parent.horizontalCenter
             enabled: page.clientIdSet && !page.busy
-            text: "Войти через Spotify"
+            text: "Log in with Spotify"
             hoverEnabled: true
             onClicked: page.auth.login()
 
@@ -112,7 +112,7 @@ Item {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             visible: !page.clientIdSet || page.auth.errorString.length > 0
-            text: !page.clientIdSet ? "Client ID не задан: ./build/audio_player --client-id <id>"
+            text: !page.clientIdSet ? "Client ID is not set: ./build/audio_player --client-id <id>"
                                     : page.auth.errorString
             color: Theme.error
             font.pixelSize: Theme.fontSmall

@@ -1,10 +1,10 @@
-// Юнит-тесты для src/spotify/Models.cpp.
+// Unit tests for src/spotify/Models.cpp.
 //
-// Идея: берём настоящий по форме ответ Spotify (сохранён в tests/data/), разбираем
-// нашим кодом и проверяем, что поля заполнились правильно. Если Spotify поменяет формат
-// или мы сломаем парсер — тест покажет, где именно.
+// The idea: take a Spotify response of the real shape (saved in tests/data/), parse it
+// with our code and check that the fields are filled correctly. If Spotify changes the format
+// or we break the parser, the test shows exactly where.
 //
-// Qt Test: каждый private slot класса — отдельный тест. QCOMPARE(факт, ожидание).
+// Qt Test: every private slot of the class is a separate test. QCOMPARE(actual, expected).
 
 #include "spotify/Models.h"
 
@@ -20,7 +20,7 @@ QJsonObject loadJson(const QString &name)
 {
     QFile file(QStringLiteral(TEST_DATA_DIR "/") + name);
     if (!file.open(QIODevice::ReadOnly))
-        qFatal("Не открыть файл с тестовыми данными: %s", qPrintable(file.fileName()));
+        qFatal("Cannot open the test data file: %s", qPrintable(file.fileName()));
     return QJsonDocument::fromJson(file.readAll()).object();
 }
 }
@@ -30,7 +30,7 @@ class TestModels : public QObject
     Q_OBJECT
 
 private slots:
-    // Страница плейлистов: null пропускается, «items»/«tracks» для счётчика, next/total.
+    // Playlists page: null is skipped, "items"/"tracks" for the counter, next/total.
     void playlistPage()
     {
         const Page<Playlist> page = playlistPageFromJson(loadJson("playlists.json"));
@@ -39,28 +39,28 @@ private slots:
         QCOMPARE(page.total, 3);
         QCOMPARE(page.next, QStringLiteral("https://api.spotify.com/v1/me/playlists?offset=2&limit=2"));
 
-        QCOMPARE(page.items[0].name, QStringLiteral("Дорога"));
+        QCOMPARE(page.items[0].name, QStringLiteral("Road Trip"));
         QCOMPARE(page.items[0].trackCount, 42);
-        QCOMPARE(page.items[0].ownerName, QStringLiteral("Тестовый Пользователь"));
+        QCOMPARE(page.items[0].ownerName, QStringLiteral("Test User"));
         QCOMPARE(page.items[0].imageUrl, QUrl("https://i.scdn.co/image/pl1-640"));
 
         QCOMPARE(page.items[1].trackCount, 0);
         QVERIFY(page.items[1].imageUrl.isEmpty());
     }
 
-    // Страница треков: поле «item» (новое) и «track» (старое), null и эпизоды пропускаются.
+    // Tracks page: the "item" field (new) and "track" (old); null and episodes are skipped.
     void trackPage()
     {
         const Page<Track> page = trackPageFromJson(loadJson("playlist_items.json"));
 
         QCOMPARE(page.items.size(), 2);
-        QVERIFY(page.next.isEmpty());   // null → последняя страница
+        QVERIFY(page.next.isEmpty());   // null → the last page
         QCOMPARE(page.total, 4);
 
-        QCOMPARE(page.items[0].name, QStringLiteral("Новый формат"));
+        QCOMPARE(page.items[0].name, QStringLiteral("New Format"));
         QCOMPARE(page.items[0].album.imageUrl, QUrl("https://i.scdn.co/image/al1"));
         QCOMPARE(page.items[1].uri, QStringLiteral("spotify:track:t2"));
-        QCOMPARE(page.items[1].artistNames(), QStringLiteral("Первый, Второй"));
+        QCOMPARE(page.items[1].artistNames(), QStringLiteral("First, Second"));
     }
 
     void playbackStateWithTrack()
@@ -72,7 +72,7 @@ private slots:
         QCOMPARE(s.shuffle, false);
         QCOMPARE(s.repeat, QStringLiteral("context"));
 
-        QCOMPARE(s.device.name, QStringLiteral("Ноутбук"));
+        QCOMPARE(s.device.name, QStringLiteral("Laptop"));
         QCOMPARE(s.device.type, QStringLiteral("Computer"));
         QCOMPARE(s.device.isActive, true);
         QCOMPARE(s.device.volumePercent, 64);
@@ -83,31 +83,31 @@ private slots:
         QCOMPARE(s.track->durationMs, 213573);
         QCOMPARE(s.track->artistNames(), QStringLiteral("Artist One, Artist Two"));
         QCOMPARE(s.track->album.name, QStringLiteral("Test Album"));
-        // Должна выбраться первая (самая большая) обложка
+        // The first (largest) cover must be chosen
         QCOMPARE(s.track->album.imageUrl, QUrl("https://i.scdn.co/image/large640"));
     }
 
     void playbackStateAdHasNoTrack()
     {
-        // Во время рекламы item == null — трека быть не должно, но остальное читается.
+        // During an ad item == null: there must be no track, but the rest is still read.
         const PlaybackState s = PlaybackState::fromJson(loadJson("player_ad.json"));
         QCOMPARE(s.isPlaying, true);
         QVERIFY(!s.track.has_value());
-        QCOMPARE(s.device.name, QStringLiteral("Телефон"));
+        QCOMPARE(s.device.name, QStringLiteral("Phone"));
     }
 
     void devicesList()
     {
         const QList<Device> devices = Device::listFromJson(loadJson("devices.json"));
         QCOMPARE(devices.size(), 3);
-        QCOMPARE(devices[0].name, QStringLiteral("Ноутбук"));
+        QCOMPARE(devices[0].name, QStringLiteral("Laptop"));
         QCOMPARE(devices[0].isActive, true);
-        QCOMPARE(devices[1].name, QStringLiteral("Колонка"));
+        QCOMPARE(devices[1].name, QStringLiteral("Speaker"));
         QCOMPARE(devices[1].isActive, false);
         QCOMPARE(devices[1].volumePercent, -1);   // volume_percent: null → -1
         QCOMPARE(devices[0].supportsVolume, true);
         QCOMPARE(devices[1].supportsVolume, false);
-        // Громкость известна, но менять её нельзя (так ответил ваш телефон: «Cannot control device volume»)
+        // The volume is known but cannot be changed (that is what a real phone answered: "Cannot control device volume")
         QCOMPARE(devices[2].volumePercent, 100);
         QCOMPARE(devices[2].supportsVolume, false);
     }
@@ -122,14 +122,14 @@ private slots:
 
     void playlistTrackCountOldAndNewField()
     {
-        // Старое поле "tracks" и новое "items" — оба должны работать.
+        // The old "tracks" field and the new "items" field must both work.
         const QJsonObject oldStyle{ { "name", "A" }, { "tracks", QJsonObject{ { "total", 12 } } } };
         const QJsonObject newStyle{ { "name", "B" }, { "items", QJsonObject{ { "total", 7 } } } };
         QCOMPARE(Playlist::fromJson(oldStyle).trackCount, 12);
         QCOMPARE(Playlist::fromJson(newStyle).trackCount, 7);
     }
 
-    // Поиск: четыре раздела, null пропускаются, у альбома — исполнители, дата и число треков.
+    // Search: four sections, nulls are skipped, an album has artists, a date and a track count.
     void searchResults()
     {
         const SearchResults r = SearchResults::fromJson(loadJson("search.json"));
@@ -147,7 +147,7 @@ private slots:
         QCOMPARE(r.playlists[0].trackCount, 50);
     }
 
-    // Треки альбома приходят без поля "album" — подставляется переданный альбом.
+    // Album tracks come without an "album" field: the passed album is filled in.
     void albumTracksGetAlbum()
     {
         Album album;
@@ -167,7 +167,7 @@ private slots:
 
     void emptyJsonDoesNotCrash()
     {
-        // Пустой объект — всё по умолчанию, без падений.
+        // An empty object: everything at defaults, no crashes.
         const PlaybackState s = PlaybackState::fromJson({});
         QCOMPARE(s.isPlaying, false);
         QVERIFY(!s.track.has_value());

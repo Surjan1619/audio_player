@@ -7,7 +7,7 @@
 #include <QSysInfo>
 #include <QTimer>
 
-#include <unistd.h>   // getuid() — чтобы искать только свои процессы
+#include <unistd.h>   // getuid(), to look only at our own processes
 
 SpotifyClientProcess::SpotifyClientProcess(QObject *parent)
     : QObject(parent)
@@ -16,13 +16,13 @@ SpotifyClientProcess::SpotifyClientProcess(QObject *parent)
     if (m_executable.isEmpty())
         m_state = State::NotInstalled;
 
-    // Вывод Spotify нам не нужен (там много отладочного шума) — выбрасываем.
+    // We do not need Spotify's output (it is full of debug noise): discard it.
     m_process.setStandardOutputFile(QProcess::nullDevice());
     m_process.setStandardErrorFile(QProcess::nullDevice());
 
     connect(&m_process, &QProcess::finished, this, [this] {
-        // Окно Spotify закрыли (или он упал). Не перезапускаем — пользователь мог закрыть сам.
-        qInfo() << "Spotify (официальный клиент) завершился";
+        // The Spotify window was closed (or it crashed). Do not restart: the user may have closed it.
+        qInfo() << "Spotify (official client) exited";
         m_startedByUs = false;
         setState(State::Stopped);
     });
@@ -35,14 +35,14 @@ SpotifyClientProcess::~SpotifyClientProcess()
 
 QString SpotifyClientProcess::deviceName()
 {
-    // Официальный клиент на Linux называет себя в Spotify Connect именем компьютера.
+    // On Linux the official client names itself in Spotify Connect after the computer.
     return QSysInfo::machineHostName();
 }
 
 bool SpotifyClientProcess::isAlreadyRunning()
 {
-    // В Linux у каждого процесса есть папка /proc/<pid>/, в файле comm — имя программы.
-    // Ищем «spotify», запущенный тем же пользователем (владелец папки = наш uid).
+    // On Linux every process has a /proc/<pid>/ folder; the comm file holds the program name.
+    // Look for "spotify" started by the same user (folder owner = our uid).
     const QDir proc(QStringLiteral("/proc"));
     const auto myUid = uint(getuid());
     for (const QString &pid : proc.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
@@ -66,18 +66,18 @@ void SpotifyClientProcess::start()
         return;
 
     if (isAlreadyRunning()) {
-        // Вы запустили Spotify сами — используем его, но закрывать при выходе не будем.
-        qInfo() << "Spotify уже запущен — используем его";
+        // You started Spotify yourself: use it, but do not close it on exit.
+        qInfo() << "Spotify is already running, using it";
         m_startedByUs = false;
         setState(State::Running);
         return;
     }
 
-    qInfo() << "Запускаем официальный Spotify в фоне:" << m_executable;
-    // --minimized на Linux, по справке Spotify, не действует, но и не мешает — вдруг заработает.
+    qInfo() << "Starting the official Spotify in the background:" << m_executable;
+    // According to Spotify's help, --minimized does nothing on Linux, but it does not hurt either; it might start working.
     m_process.start(m_executable, { QStringLiteral("--minimized") });
     if (!m_process.waitForStarted(3000)) {
-        qWarning() << "Не удалось запустить Spotify:" << m_process.errorString();
+        qWarning() << "Could not start Spotify:" << m_process.errorString();
         return;
     }
     m_startedByUs = true;
@@ -89,12 +89,12 @@ void SpotifyClientProcess::minimizeWindow()
 {
     const QString xdotool = QStandardPaths::findExecutable(QStringLiteral("xdotool"));
     if (xdotool.isEmpty()) {
-        qInfo() << "xdotool не установлен — окно Spotify останется открытым, сверните его вручную"
-                   " (или: sudo apt install xdotool)";
+        qInfo() << "xdotool is not installed, the Spotify window will stay open; minimize it manually"
+                   " (or: sudo apt install xdotool)";
         return;
     }
-    // --sync: ждать, пока окно появится; %@ — свернуть все найденные окна Spotify.
-    // Ждём не дольше 20 секунд, потом прекращаем попытку.
+    // --sync: wait until the window appears; %@: minimize all Spotify windows found.
+    // Wait at most 20 seconds, then give up.
     auto *job = new QProcess(this);
     job->start(xdotool, { QStringLiteral("search"), QStringLiteral("--sync"),
                           QStringLiteral("--onlyvisible"), QStringLiteral("--class"),
@@ -110,12 +110,12 @@ void SpotifyClientProcess::minimizeWindow()
 void SpotifyClientProcess::stop()
 {
     if (!m_startedByUs || m_process.state() == QProcess::NotRunning)
-        return;   // не наш — не трогаем
-    qInfo() << "Закрываем Spotify, который запускали мы";
+        return;   // not ours: leave it alone
+    qInfo() << "Closing the Spotify we started";
     m_process.terminate();
     if (!m_process.waitForFinished(5000)) {
-        m_process.kill();                 // не закрылся сам — завершаем принудительно
-        m_process.waitForFinished(2000);  // и дожидаемся, иначе QProcess удалится при живом процессе
+        m_process.kill();                 // did not close by itself: terminate it forcibly
+        m_process.waitForFinished(2000);  // and wait, otherwise QProcess is destroyed while the process is alive
     }
     m_startedByUs = false;
     setState(State::Stopped);

@@ -3,8 +3,8 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Нижний плеер-бар: что играет (слева), управление и прогресс (по центру),
-// устройства и громкость (справа).
+// Bottom player bar: what is playing (left), controls and progress (centre),
+// devices and volume (right).
 Rectangle {
     id: bar
     required property PlayerController player
@@ -13,7 +13,7 @@ Rectangle {
     color: Theme.surface
     radius: Theme.radiusLarge
 
-    // При смене трека информация слева «въезжает» заново.
+    // On a track change the info on the left "slides in" again.
     Connections {
         target: bar.player
         function onTrackChanged() { trackAnim.restart() }
@@ -25,7 +25,7 @@ Rectangle {
         anchors.rightMargin: 18
         spacing: 16
 
-        // ---------- Слева: обложка и название ----------
+        // ---------- Left: cover and title ----------
         RowLayout {
             id: info
             Layout.preferredWidth: bar.width * 0.28
@@ -42,11 +42,11 @@ Rectangle {
                 id: infoText
                 Layout.fillWidth: true
                 spacing: 2
-                transform: Translate { id: infoShift }   // сдвиг для анимации «въезда»
+                transform: Translate { id: infoShift }   // offset for the "slide-in" animation
                 Text {
                     Layout.fillWidth: true
-                    text: bar.player.hasPlayback ? (bar.player.title || "Реклама или подкаст")
-                                                 : "Ничего не играет"
+                    text: bar.player.hasPlayback ? (bar.player.title || "Ad or podcast")
+                                                 : "Nothing is playing"
                     color: Theme.text
                     font.pixelSize: Theme.fontBody
                     font.bold: true
@@ -54,7 +54,7 @@ Rectangle {
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: bar.player.hasPlayback ? bar.player.artists : "Выберите плейлист слева"
+                    text: bar.player.hasPlayback ? bar.player.artists : "Choose a playlist on the left"
                     color: Theme.textDim
                     font.pixelSize: Theme.fontSmall
                     elide: Text.ElideRight
@@ -69,7 +69,7 @@ Rectangle {
             }
         }
 
-        // ---------- Центр: кнопки и прогресс ----------
+        // ---------- Centre: buttons and progress ----------
         ColumnLayout {
             Layout.fillWidth: true
             spacing: 4
@@ -83,27 +83,27 @@ Rectangle {
                     iconSize: 18
                     active: bar.player.shuffle
                     enabled: bar.player.hasPlayback
-                    tip: bar.player.shuffle ? "Перемешивание включено (Ctrl+S)" : "Перемешать (Ctrl+S)"
+                    tip: bar.player.shuffle ? "Shuffle is on (Ctrl+S)" : "Shuffle (Ctrl+S)"
                     onClicked: bar.player.toggleShuffle()
                     ActiveDot { visible: bar.player.shuffle }
                 }
-                IconButton { iconName: "previous"; anchors.verticalCenter: parent.verticalCenter; tip: "Предыдущий (Ctrl+←)"; onClicked: bar.player.previous() }
+                IconButton { iconName: "previous"; anchors.verticalCenter: parent.verticalCenter; tip: "Previous (Ctrl+←)"; onClicked: bar.player.previous() }
                 IconButton {
                     iconName: bar.player.isPlaying ? "pause" : "play"
                     accent: true
                     size: 40
                     iconSize: 22
-                    tip: (bar.player.isPlaying ? "Пауза" : "Играть") + " (пробел)"
+                    tip: (bar.player.isPlaying ? "Pause" : "Play") + " (Space)"
                     onClicked: bar.player.togglePlay()
                 }
-                IconButton { iconName: "next"; anchors.verticalCenter: parent.verticalCenter; tip: "Следующий (Ctrl+→)"; onClicked: bar.player.next() }
+                IconButton { iconName: "next"; anchors.verticalCenter: parent.verticalCenter; tip: "Next (Ctrl+→)"; onClicked: bar.player.next() }
                 IconButton {
                     anchors.verticalCenter: parent.verticalCenter
                     iconName: bar.player.repeatMode === "track" ? "repeatOne" : "repeat"
                     iconSize: 18
                     active: bar.player.repeatMode !== "off"
                     enabled: bar.player.hasPlayback
-                    tip: ({ off: "Повтор выключен", context: "Повторять плейлист", track: "Повторять трек" })[bar.player.repeatMode]
+                    tip: ({ off: "Repeat is off", context: "Repeat playlist", track: "Repeat track" })[bar.player.repeatMode]
                          + " (Ctrl+R)"
                     onClicked: bar.player.cycleRepeat()
                     ActiveDot { visible: bar.player.repeatMode !== "off" }
@@ -123,7 +123,7 @@ Rectangle {
                     text: Theme.formatTime(progress.pressed ? progress.value : bar.player.progressMs)
                     color: Theme.textDim
                     font.pixelSize: 11
-                    font.features: { "tnum": 1 }   // цифры одинаковой ширины — время не «дрожит»
+                    font.features: { "tnum": 1 }   // equal-width digits so the time does not "jitter"
                 }
                 SeekBar {
                     id: progress
@@ -131,8 +131,8 @@ Rectangle {
                     enabled: bar.player.hasPlayback && bar.player.durationMs > 0
                     from: 0
                     to: Math.max(1, bar.player.durationMs)
-                    // Пока пользователь тянет ползунок, не перебиваем его значением из Spotify,
-                    // поэтому обновляем вручную, а не привязкой `value: …`.
+                    // While the user drags the slider, do not override it with the value from Spotify,
+                    // so it is updated manually instead of with a `value: …` binding.
                     Connections {
                         target: bar.player
                         function onProgressChanged() {
@@ -151,7 +151,7 @@ Rectangle {
             }
         }
 
-        // ---------- Справа: устройства и громкость ----------
+        // ---------- Right: devices and volume ----------
         RowLayout {
             Layout.preferredWidth: bar.width * 0.24
             Layout.maximumWidth: bar.width * 0.24
@@ -172,7 +172,7 @@ Rectangle {
                 id: devicesButton
                 iconName: "speaker"
                 active: devicesPopup.opened
-                tip: "Устройства"
+                tip: "Devices"
                 onClicked: devicesPopup.opened ? devicesPopup.close() : devicesPopup.open()
                 DevicesPopup {
                     id: devicesPopup
@@ -205,7 +205,7 @@ Rectangle {
         }
     }
 
-    // Всплывающий список устройств Spotify Connect.
+    // Pop-up list of Spotify Connect devices.
     component DevicesPopup: Popup {
         id: popup
         required property PlayerController player
@@ -217,7 +217,7 @@ Rectangle {
             radius: Theme.radiusLarge
             border.color: Theme.border
         }
-        // Появление: из прозрачного и чуть уменьшенного.
+        // Appearance: from transparent and slightly scaled down.
         enter: Transition {
             ParallelAnimation {
                 NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.normal }
@@ -229,7 +229,7 @@ Rectangle {
         contentItem: Column {
             spacing: 4
             Text {
-                text: "Где играть"
+                text: "Play on"
                 color: Theme.text
                 font.pixelSize: Theme.fontTitle
                 font.bold: true
@@ -238,7 +238,7 @@ Rectangle {
             Text {
                 visible: popup.player.devices.length === 0
                 width: parent.width
-                text: "Нет устройств. Подождите, пока запустится Spotify в фоне, или откройте Spotify на телефоне."
+                text: "No devices. Wait until Spotify starts in the background, or open Spotify on your phone."
                 color: Theme.textDim
                 font.pixelSize: Theme.fontSmall
                 wrapMode: Text.WordWrap
@@ -272,7 +272,7 @@ Rectangle {
                                 font.pixelSize: Theme.fontBody
                             }
                             Text {
-                                text: deviceRow.modelData.isActive ? "Играет здесь" : deviceRow.modelData.type
+                                text: deviceRow.modelData.isActive ? "Playing here" : deviceRow.modelData.type
                                 color: Theme.textDim
                                 font.pixelSize: 11
                             }
@@ -288,7 +288,7 @@ Rectangle {
         }
     }
 
-    // Точка под включённой кнопкой (перемешивание / повтор) — как индикатор «включено».
+    // A dot under an enabled button (shuffle / repeat) as an "on" indicator.
     component ActiveDot: Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom

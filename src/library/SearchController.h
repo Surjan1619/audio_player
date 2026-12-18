@@ -13,18 +13,18 @@ class SpotifyAuth;
 class PlayerController;
 class LibraryController;
 
-// Поиск по Spotify для страницы «Поиск».
+// Spotify search for the "Search" page.
 //
-// QML просто пишет в search.query то, что набрано в поле. Запрос уходит не на каждую букву,
-// а через 350 мс после того, как печатать перестали («debounce»): так «Metallica» — это один
-// запрос, а не девять. Ответы на устаревшие запросы выбрасываются (счётчик поколений).
+// QML just writes what is typed in the field into search.query. A request is not sent on every letter,
+// but 350 ms after typing stops ("debounce"): so "Metallica" is one
+// request, not nine. Answers to stale queries are discarded (a generation counter).
 //
-// Недавние запросы хранятся в настройках (~/.config/audio_player/audio_player.conf).
+// Recent queries are stored in the settings (~/.config/audio_player/audio_player.conf).
 class SearchController : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("Создаётся в main.cpp")
+    QML_UNCREATABLE("Created in main.cpp")
 
     Q_PROPERTY(QString query READ query WRITE setQuery NOTIFY queryChanged)
     Q_PROPERTY(bool loading READ loading NOTIFY loadingChanged)
@@ -51,12 +51,12 @@ public:
     CardListModel *playlists() { return &m_playlists; }
     QStringList recentQueries() const { return m_recent; }
 
-    Q_INVOKABLE void searchNow();               // Enter в поле: искать сразу, без ожидания
-    Q_INVOKABLE void playTrack(int row);        // играть найденные треки начиная с row
-    Q_INVOKABLE void playArtist(int row);       // популярное исполнителя (контекст artist)
+    Q_INVOKABLE void searchNow();               // Enter in the field: search right away, no delay
+    Q_INVOKABLE void playTrack(int row);        // play the found tracks starting at row
+    Q_INVOKABLE void playArtist(int row);       // the artist's top tracks (artist context)
     Q_INVOKABLE void playAlbum(int row);
     Q_INVOKABLE void playPlaylist(int row);
-    Q_INVOKABLE void openAlbum(int row);        // загрузить треки в library → страница плейлиста
+    Q_INVOKABLE void openAlbum(int row);        // load the tracks into library → playlist page
     Q_INVOKABLE void openPlaylist(int row);
     Q_INVOKABLE void removeRecent(const QString &query);
     Q_INVOKABLE void clearRecent();
@@ -72,7 +72,7 @@ private:
     void run(int limit);
     void applyResults(const spotify::SearchResults &results);
     void clearResults();
-    void rememberQuery();   // добавить текущий запрос в «недавние» (когда им воспользовались)
+    void rememberQuery();   // add the current query to "recent" (when it was used)
     void setLoading(bool loading);
     void setError(const QString &message);
 
@@ -87,7 +87,7 @@ private:
     bool m_loading = false;
     QString m_errorString;
 
-    spotify::SearchResults m_results;   // полные данные — по ним открываем альбомы и плейлисты
+    spotify::SearchResults m_results;   // full data: used to open albums and playlists
     TrackListModel m_tracks;
     CardListModel m_artists;
     CardListModel m_albums;

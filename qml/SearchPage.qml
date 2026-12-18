@@ -3,18 +3,18 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// «Поиск»: поле ввода сверху, ниже — результаты по разделам.
-//   Пустое поле → недавние запросы (клик — повторить, × — убрать).
-//   Есть текст  → треки списком, исполнители / альбомы / плейлисты — лентами карточек.
-// Клик по карточке альбома или плейлиста открывает его, ▶ на карточке — сразу играет.
+// "Search": a text field at the top, results by section below.
+//   Empty field → recent queries (click to repeat, × to remove).
+//   Text entered → tracks as a list, artists / albums / playlists as card strips.
+// Clicking an album or playlist card opens it; ▶ on a card plays right away.
 Item {
     id: page
     required property PlayerController player
     required property SearchController search
 
-    signal openCollection()   // альбом/плейлист загружен в library — показать страницу плейлиста
+    signal openCollection()   // an album/playlist is loaded into library: show the playlist page
 
-    // Фокус в поле сразу при открытии страницы и по Ctrl+F (см. Main.qml).
+    // Focus the field right when the page opens and on Ctrl+F (see Main.qml).
     function focusField() {
         field.forceActiveFocus()
         field.selectAll()
@@ -38,7 +38,7 @@ Item {
             width: flick.width - 2 * x
             spacing: 26
 
-            // ---------- Поле поиска ----------
+            // ---------- Search field ----------
             Rectangle {
                 Layout.fillWidth: true
                 Layout.maximumWidth: 560
@@ -66,7 +66,7 @@ Item {
                     anchors.right: clearButton.left
                     anchors.leftMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
-                    placeholderText: "Что хотите послушать?"
+                    placeholderText: "What do you want to listen to?"
                     placeholderTextColor: Theme.textFaint
                     color: Theme.text
                     font.pixelSize: Theme.fontTitle
@@ -88,12 +88,12 @@ Item {
                     iconSize: 18
                     opacity: page.hasQuery ? 1 : 0
                     enabled: page.hasQuery
-                    tip: "Очистить (Esc)"
+                    tip: "Clear (Esc)"
                     onClicked: { page.search.query = ""; field.forceActiveFocus() }
                     Behavior on opacity { NumberAnimation { duration: Theme.fast } }
                 }
 
-                // Тонкая «бегущая» полоска внизу поля, пока идёт запрос.
+                // A thin "running" bar at the bottom of the field while a request is in flight.
                 Rectangle {
                     id: loadingBar
                     visible: page.search.loading
@@ -114,7 +114,7 @@ Item {
                 }
             }
 
-            // ---------- Недавние запросы (поле пустое) ----------
+            // ---------- Recent queries (empty field) ----------
             ColumnLayout {
                 visible: !page.hasQuery
                 Layout.fillWidth: true
@@ -123,12 +123,12 @@ Item {
                 RowLayout {
                     visible: page.search.recentQueries.length > 0
                     spacing: 12
-                    Text { text: "Недавние"; color: Theme.text; font.pixelSize: Theme.fontH2; font.bold: true }
+                    Text { text: "Recent"; color: Theme.text; font.pixelSize: Theme.fontH2; font.bold: true }
                     AbstractButton {
                         id: clearAll
                         hoverEnabled: true
                         contentItem: Text {
-                            text: "очистить"
+                            text: "clear"
                             color: clearAll.hovered ? Theme.text : Theme.textDim
                             font.pixelSize: Theme.fontSmall
                         }
@@ -163,7 +163,7 @@ Item {
                                         iconName: "close"
                                         size: 20
                                         iconSize: 12
-                                        tip: "Убрать из недавних"
+                                        tip: "Remove from recent"
                                         onClicked: page.search.removeRecent(chip.modelData)
                                     }
                                 }
@@ -173,7 +173,7 @@ Item {
                     }
                 }
 
-                // Подсказка, когда и недавних нет.
+                // A hint when there are no recent queries either.
                 ColumnLayout {
                     visible: page.search.recentQueries.length === 0
                     Layout.topMargin: 60
@@ -182,13 +182,13 @@ Item {
                     Icon { Layout.alignment: Qt.AlignHCenter; name: "search"; size: 64; color: Theme.textFaint }
                     Text {
                         Layout.alignment: Qt.AlignHCenter
-                        text: "Ищите треки, исполнителей, альбомы и плейлисты"
+                        text: "Search for tracks, artists, albums and playlists"
                         color: Theme.textDim
                         font.pixelSize: Theme.fontTitle
                     }
                     Text {
                         Layout.alignment: Qt.AlignHCenter
-                        text: "Ctrl+F — открыть поиск из любого места"
+                        text: "Ctrl+F opens search from anywhere"
                         color: Theme.textFaint
                         font.pixelSize: Theme.fontSmall
                     }
@@ -205,21 +205,21 @@ Item {
             Text {
                 visible: page.hasQuery && !page.search.loading && !page.search.hasResults
                          && page.search.errorString.length === 0
-                text: "Ничего не нашлось по запросу «" + page.search.query.trim() + "»"
+                text: "Nothing found for \"" + page.search.query.trim() + "\""
                 color: Theme.textDim
                 font.pixelSize: Theme.fontTitle
             }
 
-            // ---------- Треки ----------
+            // ---------- Tracks ----------
             ColumnLayout {
                 id: trackSection
-                // Сначала 5 треков, чтобы без прокрутки были видны исполнители и альбомы.
+                // 5 tracks first, so artists and albums are visible without scrolling.
                 property bool expanded: false
                 readonly property int collapsedCount: 5
                 visible: page.hasQuery && page.search.tracks.count > 0
                 Layout.fillWidth: true
                 spacing: 6
-                Text { text: "Треки"; color: Theme.text; font.pixelSize: Theme.fontH2; font.bold: true; Layout.bottomMargin: 6 }
+                Text { text: "Tracks"; color: Theme.text; font.pixelSize: Theme.fontH2; font.bold: true; Layout.bottomMargin: 6 }
 
                 Repeater {
                     model: page.search.tracks
@@ -240,7 +240,7 @@ Item {
                         hoverEnabled: true
                         focusPolicy: Qt.NoFocus
 
-                        // Строки появляются «лесенкой»: каждая чуть позже предыдущей.
+                        // Rows appear in a "staircase": each one slightly after the previous.
                         opacity: 0
                         transform: Translate { id: rowShift; y: 10 }
                         Component.onCompleted: appear.start()
@@ -266,7 +266,7 @@ Item {
                                 implicitWidth: 40
                                 implicitHeight: 40
                                 CoverImage { anchors.fill: parent; radius: 4; source: row.imageUrl }
-                                // При наведении поверх обложки — ▶ (или ⏸ у играющего трека).
+                                // On hover, ▶ over the cover (or ⏸ for the playing track).
                                 Rectangle {
                                     anchors.fill: parent
                                     radius: 4
@@ -320,38 +320,38 @@ Item {
                     Layout.leftMargin: 8
                     hoverEnabled: true
                     contentItem: Text {
-                        text: trackSection.expanded ? "Свернуть"
-                                                    : "Показать все (" + page.search.tracks.count + ")"
+                        text: trackSection.expanded ? "Show less"
+                                                    : "Show all (" + page.search.tracks.count + ")"
                         color: moreTracks.hovered ? Theme.text : Theme.textDim
                         font.pixelSize: Theme.fontSmall
                         font.bold: true
                     }
                     onClicked: trackSection.expanded = !trackSection.expanded
                 }
-                // Новый запрос — снова свёрнуто.
+                // A new query collapses it again.
                 Connections {
                     target: page.search
                     function onResultsChanged() { trackSection.expanded = false }
                 }
             }
 
-            // ---------- Ленты карточек ----------
+            // ---------- Card strips ----------
             CardShelf {
-                title: "Исполнители"
+                title: "Artists"
                 model: page.search.artists
                 round: true
                 placeholderIcon: "person"
                 onPlay: (row) => page.search.playArtist(row)
-                onOpen: (row) => page.search.playArtist(row)   // страницы исполнителя пока нет — играем
+                onOpen: (row) => page.search.playArtist(row)   // there is no artist page yet, so play
             }
             CardShelf {
-                title: "Альбомы"
+                title: "Albums"
                 model: page.search.albums
                 onPlay: (row) => page.search.playAlbum(row)
                 onOpen: (row) => { page.search.openAlbum(row); page.openCollection() }
             }
             CardShelf {
-                title: "Плейлисты"
+                title: "Playlists"
                 model: page.search.playlists
                 onPlay: (row) => page.search.playPlaylist(row)
                 onOpen: (row) => { page.search.openPlaylist(row); page.openCollection() }
@@ -359,12 +359,12 @@ Item {
         }
     }
 
-    // Горизонтальная лента карточек с заголовком. Определена прямо здесь: нужна только поиску.
+    // Horizontal card strip with a heading. Defined right here: only search needs it.
     component CardShelf: ColumnLayout {
         id: shelf
         property string title
         property CardListModel model
-        property bool round: false            // круглые фото — для исполнителей
+        property bool round: false            // round photos, for artists
         property string placeholderIcon: "music"
         signal play(int row)
         signal open(int row)
@@ -430,7 +430,7 @@ Item {
                             accent: true
                             size: 44
                             iconSize: 24
-                            tip: "Играть"
+                            tip: "Play"
                             onClicked: shelf.play(card.index)
                             Behavior on opacity { NumberAnimation { duration: Theme.normal } }
                             Behavior on anchors.bottomMargin { NumberAnimation { duration: Theme.normal; easing.type: Easing.OutCubic } }

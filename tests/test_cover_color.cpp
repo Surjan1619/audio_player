@@ -1,4 +1,4 @@
-// Тесты выбора «главного цвета» обложки. Картинки рисуем прямо в тесте.
+// Tests for picking the "main colour" of a cover. The images are drawn right in the test.
 
 #include "core/CoverColor.h"
 
@@ -11,7 +11,7 @@ class TestCoverColor : public QObject
     Q_OBJECT
 
 private slots:
-    // Яркое красное пятно на сером фоне: цвет — красный, хотя серого больше.
+    // A bright red spot on a grey background: the colour is red, even though there is more grey.
     void colorfulSpotWinsOverGray()
     {
         QImage img(100, 100, QImage::Format_RGB32);
@@ -22,7 +22,7 @@ private slots:
         QVERIFY2(c.hsvHue() < 15 || c.hsvHue() > 345, qPrintable(c.name()));
     }
 
-    // Чёрно-белая обложка: оттенка нет — получаем серый (низкая насыщенность).
+    // A black-and-white cover: there is no hue, so we get grey (low saturation).
     void grayscaleStaysGray()
     {
         QImage img(64, 64, QImage::Format_RGB32);
@@ -32,7 +32,7 @@ private slots:
         QVERIFY(c.hsvSaturationF() < 0.15f);
     }
 
-    // Почти чёрная обложка с синим: результат достаточно светлый для фона.
+    // An almost black cover with blue: the result is light enough for a background.
     void darkCoverIsBrightened()
     {
         QImage img(64, 64, QImage::Format_RGB32);

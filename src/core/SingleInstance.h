@@ -3,16 +3,16 @@
 #include <QLocalServer>
 #include <QObject>
 
-// «Только одна копия программы».
+// "Only one copy of the program".
 //
-// Как работает: первая копия открывает локальный сокет (файл в /run/user/<uid>/…) с
-// известным именем и слушает его. Вторая копия при запуске пробует подключиться к этому
-// сокету: получилось — значит, программа уже работает. Тогда вторая копия шлёт ей
-// «покажи окно» и сразу завершается. Так повторный запуск из меню приложений просто
-// поднимает уже открытое окно, а не запускает второй Spotify в фоне.
+// How it works: the first copy opens a local socket (a file in /run/user/<uid>/…) with a
+// well-known name and listens on it. On startup a second copy tries to connect to that
+// socket: if it succeeds, the program is already running. The second copy then sends it
+// "show the window" and exits right away. So launching the app again from the app menu just
+// raises the window that is already open instead of starting a second Spotify in the background.
 //
-// Имя сокета включает номер дисплея: тестовая копия на виртуальном экране (Xvfb :99)
-// не мешает настоящей.
+// The socket name includes the display number, so a test copy on a virtual screen (Xvfb :99)
+// does not interfere with the real one.
 class SingleInstance : public QObject
 {
     Q_OBJECT
@@ -20,12 +20,12 @@ class SingleInstance : public QObject
 public:
     explicit SingleInstance(QObject *parent = nullptr);
 
-    // true — мы первая копия (начали слушать). false — копия уже работает, ей отправлена
-    // просьба показать окно; эту копию нужно завершить.
+    // true: we are the first copy (now listening). false: a copy is already running and has been
+    // asked to show its window; this copy should exit.
     bool claim();
 
 signals:
-    void activationRequested();   // другая копия попросила показать окно
+    void activationRequested();   // another copy asked us to show the window
 
 private:
     static QString serverName();

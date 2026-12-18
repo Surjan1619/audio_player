@@ -1,19 +1,19 @@
 import QtQuick
 
-// Обложка с плавной сменой: новая картинка грузится «за кадром» и, когда готова,
-// проявляется поверх старой с лёгким «наездом» (scale 0.85 → 1), а старая гаснет.
-// Без этого при смене трека обложка мигала бы заглушкой, пока грузится новая.
+// Cover with a smooth change: the new image loads "off screen" and, once ready,
+// fades in over the old one with a slight "zoom" (scale 0.85 → 1), while the old one fades out.
+// Without this the cover would flash a placeholder on every track change while the new one loads.
 Item {
     id: root
     property url source
     property real radius: Theme.radiusSmall
 
-    property int current: 0       // какая из двух картинок сейчас на виду: 0 = a, 1 = b
-    property int pending: -1      // какая ждёт загрузки, чтобы проявиться
+    property int current: 0       // which of the two images is shown now: 0 = a, 1 = b
+    property int pending: -1      // which one is waiting to load before it fades in
 
     function showWhenReady(index) {
         const img = index === 0 ? a : b
-        // Пустой адрес (ничего не играет) не «загрузится» никогда — сразу показываем заглушку.
+        // An empty URL (nothing playing) never "loads", so show the placeholder right away.
         if (img.ready || img.source.toString() === "")
             current = index
         else

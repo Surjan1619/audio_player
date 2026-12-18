@@ -3,7 +3,7 @@
 #include <QtGlobal>
 
 namespace {
-// Ключи в одном месте, чтобы не опечататься в разных функциях.
+// Keys in one place, so they are not mistyped in different functions.
 constexpr auto kClientIdKey = "spotify/client_id";
 constexpr auto kRedirectPortKey = "spotify/redirect_port";
 constexpr int kDefaultRedirectPort = 8888;
@@ -20,7 +20,7 @@ QString Settings::clientId() const
 void Settings::setClientId(const QString &id)
 {
     m_settings.setValue(kClientIdKey, id.trimmed());
-    m_settings.sync();   // записать на диск сразу, а не «когда-нибудь»
+    m_settings.sync();   // write to disk right away, not "some time later"
 }
 
 int Settings::redirectPort() const
@@ -30,6 +30,6 @@ int Settings::redirectPort() const
 
 QString Settings::redirectUri() const
 {
-    // Именно 127.0.0.1, а не localhost: Spotify больше не принимает localhost в Redirect URI.
+    // Exactly 127.0.0.1, not localhost: Spotify no longer accepts localhost in the Redirect URI.
     return QStringLiteral("http://127.0.0.1:%1/callback").arg(redirectPort());
 }

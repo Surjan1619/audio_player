@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// «Главная»: приветствие, большая карточка «Сейчас играет» и быстрый доступ к плейлистам.
+// "Home": a greeting, a large "Now playing" card and quick access to playlists.
 Item {
     id: page
     required property PlayerController player
@@ -14,7 +14,7 @@ Item {
 
     readonly property string greeting: {
         const h = new Date().getHours()
-        return h < 5 ? "Доброй ночи" : h < 12 ? "Доброе утро" : h < 18 ? "Добрый день" : "Добрый вечер"
+        return h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"
     }
 
     Flickable {
@@ -39,15 +39,15 @@ Item {
                 font.bold: true
             }
 
-            // ---------- Карточка «Сейчас играет» ----------
+            // ---------- "Now playing" card ----------
             Rectangle {
                 id: hero
                 Layout.fillWidth: true
                 implicitHeight: 220
                 radius: Theme.radiusLarge
                 clip: true
-                // Цвет фона — главный цвет обложки играющего трека; плавно перетекает при смене.
-                // Пока цвет считается (или обложки нет) — запасной цвет по названию.
+                // The background colour is the main colour of the playing track's cover; it flows on change.
+                // While the colour is computed (or there is no cover), a fallback colour based on the title.
                 property color mood: heroCover.ready ? heroCover.color : Theme.moodColor(page.player.title || "—")
                 Behavior on mood { ColorAnimation { duration: Theme.slow } }
                 CoverColor { id: heroCover; source: page.player.coverUrl }
@@ -80,7 +80,7 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                             }
                             Text {
-                                text: page.player.isPlaying ? "СЕЙЧАС ИГРАЕТ" : (page.player.hasPlayback ? "НА ПАУЗЕ" : "ТИШИНА")
+                                text: page.player.isPlaying ? "NOW PLAYING" : (page.player.hasPlayback ? "PAUSED" : "SILENCE")
                                 color: Qt.rgba(1, 1, 1, 0.75)
                                 font.pixelSize: 11
                                 font.letterSpacing: 1.5
@@ -89,8 +89,8 @@ Item {
                         }
                         Text {
                             Layout.fillWidth: true
-                            text: page.player.hasPlayback ? (page.player.title || "Реклама или подкаст")
-                                                          : "Ничего не играет"
+                            text: page.player.hasPlayback ? (page.player.title || "Ad or podcast")
+                                                          : "Nothing is playing"
                             color: "white"
                             font.pixelSize: 32
                             font.bold: true
@@ -100,14 +100,14 @@ Item {
                             Layout.fillWidth: true
                             text: page.player.hasPlayback
                                   ? page.player.artists + (page.player.albumName ? "  ·  " + page.player.albumName : "")
-                                  : "Откройте плейлист слева и дважды щёлкните по треку"
+                                  : "Open a playlist on the left and double-click a track"
                             color: Qt.rgba(1, 1, 1, 0.75)
                             font.pixelSize: Theme.fontBody
                             elide: Text.ElideRight
                         }
                         Text {
                             visible: page.player.deviceName.length > 0
-                            text: "на устройстве «" + page.player.deviceName + "»"
+                            text: "on device \"" + page.player.deviceName + "\""
                             color: Qt.rgba(1, 1, 1, 0.55)
                             font.pixelSize: Theme.fontSmall
                         }
@@ -123,10 +123,10 @@ Item {
                 }
             }
 
-            // ---------- Быстрый доступ: первые 8 плейлистов плитками ----------
+            // ---------- Quick access: the first 8 playlists as tiles ----------
             Text {
                 visible: page.library.playlists.count > 0
-                text: "Ваши плейлисты"
+                text: "Your playlists"
                 color: Theme.text
                 font.pixelSize: Theme.fontH2 - 4
                 font.bold: true
@@ -147,7 +147,7 @@ Item {
                         required property url imageUrl
                         visible: index < 8
                         Layout.fillWidth: true
-                        Layout.preferredWidth: 1   // все колонки одинаковой ширины
+                        Layout.preferredWidth: 1   // all columns the same width
                         implicitHeight: 64
                         hoverEnabled: true
 

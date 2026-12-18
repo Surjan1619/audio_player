@@ -1,8 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-// Три «прыгающие» полоски — значок «этот трек сейчас играет».
-// Когда playing = false, полоски замирают.
+// Three "bouncing" bars: the "this track is playing now" indicator.
+// When playing = false, the bars freeze.
 Row {
     id: eq
     property bool playing: true
@@ -21,9 +21,9 @@ Row {
             radius: 1
             color: eq.color
             height: 5
-            y: eq.height - height   // растём снизу вверх
+            y: eq.height - height   // grow from the bottom up
 
-            // У каждой полоски свой темп — так движение выглядит «живым».
+            // Every bar has its own tempo, which makes the motion look "alive".
             SequentialAnimation on height {
                 running: eq.playing
                 loops: Animation.Infinite

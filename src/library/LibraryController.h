@@ -12,19 +12,19 @@ class SpotifyAuth;
 class PlayerController;
 namespace spotify { struct ApiError; }
 
-// «Библиотека» для UI: ваши плейлисты, «Любимые треки» и треки открытого плейлиста.
+// The "library" for the UI: your playlists, "Liked Songs" and the tracks of the open playlist.
 //
-// QML только показывает модели и вызывает методы:
-//   library.openPlaylist(row)  → загрузить треки плейлиста в library.tracks
-//   library.playRow(row)       → играть открытый плейлист с этого трека
+// QML only shows the models and calls methods:
+//   library.openPlaylist(row)  → load the playlist's tracks into library.tracks
+//   library.playRow(row)       → play the open playlist from this track
 //
-// Загрузка постраничная: первая страница показывается сразу, остальные дозагружаются
-// следом (до разумного предела), строки появляются в списке по мере прихода.
+// Loading is paged: the first page is shown right away, the rest load
+// afterwards (up to a sensible limit), rows appear in the list as they arrive.
 class LibraryController : public QObject
 {
     Q_OBJECT
     QML_ELEMENT
-    QML_UNCREATABLE("Создаётся в main.cpp")
+    QML_UNCREATABLE("Created in main.cpp")
 
     Q_PROPERTY(PlaylistListModel *playlists READ playlists CONSTANT)
     Q_PROPERTY(TrackListModel *tracks READ tracks CONSTANT)
@@ -32,10 +32,10 @@ class LibraryController : public QObject
     Q_PROPERTY(bool loadingTracks READ loadingTracks NOTIFY loadingChanged)
     Q_PROPERTY(QString errorString READ errorString NOTIFY errorStringChanged)
 
-    // Открытый сейчас список треков (плейлист или «Любимые треки»)
+    // The currently open track list (a playlist or "Liked Songs")
     Q_PROPERTY(bool hasCurrent READ hasCurrent NOTIFY currentChanged)
     Q_PROPERTY(bool currentIsLiked READ currentIsLiked NOTIFY currentChanged)
-    // Что открыто: "playlist", "liked" или "album" — для подписи в шапке.
+    // What is open: "playlist", "liked" or "album", for the header label.
     Q_PROPERTY(QString currentKind READ currentKind NOTIFY currentChanged)
     Q_PROPERTY(QString currentTitle READ currentTitle NOTIFY currentChanged)
     Q_PROPERTY(QString currentSubtitle READ currentSubtitle NOTIFY currentChanged)
@@ -62,12 +62,12 @@ public:
     QString currentUri() const { return m_currentUri; }
     int currentTotal() const { return m_currentTotal; }
 
-    Q_INVOKABLE void refresh();               // перечитать список плейлистов
-    Q_INVOKABLE void openPlaylist(int row);   // строка из модели playlists
+    Q_INVOKABLE void refresh();               // re-read the playlist list
+    Q_INVOKABLE void openPlaylist(int row);   // a row of the playlists model
     Q_INVOKABLE void openLikedSongs();
-    Q_INVOKABLE void playRow(int row);        // играть открытый список с трека row
+    Q_INVOKABLE void playRow(int row);        // play the open list from track row
 
-    // Открыть плейлист или альбом, найденный поиском (их нет в модели playlists).
+    // Open a playlist or album found by search (they are not in the playlists model).
     void openPlaylistItem(const spotify::Playlist &playlist);
     void openAlbum(const spotify::Album &album);
 
@@ -79,7 +79,7 @@ signals:
 private:
     void loadPlaylistPage(const QString &nextUrl, int generation, int pagesLeft);
     void loadTrackPage(const QString &nextUrl, int generation, int pagesLeft);
-    void startTracks();   // общая подготовка перед загрузкой нового списка треков
+    void startTracks();   // shared preparation before loading a new track list
     void setError(const QString &message);
     static QString describe(const spotify::ApiError &error);
 
@@ -93,12 +93,12 @@ private:
     bool m_loadingTracks = false;
     QString m_errorString;
 
-    // «Поколение» загрузки: если пользователь открыл другой плейлист, пока грузился прежний,
-    // ответы для старого (с устаревшим номером) просто выбрасываются.
+    // Load "generation": if the user opened another playlist while the previous one was loading,
+    // responses for the old one (with a stale number) are simply discarded.
     int m_playlistsGeneration = 0;
     int m_tracksGeneration = 0;
 
-    // Откуда треки открытого списка.
+    // Where the tracks of the open list come from.
     enum class Source { Playlist, Liked, Album };
     Source m_source = Source::Playlist;
     QString m_sourcePlaylistId;

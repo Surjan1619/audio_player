@@ -8,23 +8,23 @@
     {
       "added_at": "2026-01-01T00:00:00Z",
       "item": {
-        "type": "track", "id": "t1", "uri": "spotify:track:t1", "name": "Новый формат", "duration_ms": 200000,
-        "artists": [{ "id": "a1", "name": "Исполнитель" }],
-        "album": { "id": "al1", "name": "Альбом", "images": [{ "url": "https://i.scdn.co/image/al1" }] }
+        "type": "track", "id": "t1", "uri": "spotify:track:t1", "name": "New Format", "duration_ms": 200000,
+        "artists": [{ "id": "a1", "name": "Artist" }],
+        "album": { "id": "al1", "name": "Album", "images": [{ "url": "https://i.scdn.co/image/al1" }] }
       }
     },
     {
       "added_at": "2025-01-01T00:00:00Z",
       "track": {
-        "type": "track", "id": "t2", "uri": "spotify:track:t2", "name": "Старый формат", "duration_ms": 100000,
-        "artists": [{ "id": "a2", "name": "Первый" }, { "id": "a3", "name": "Второй" }],
-        "album": { "id": "al2", "name": "Другой альбом", "images": [] }
+        "type": "track", "id": "t2", "uri": "spotify:track:t2", "name": "Old Format", "duration_ms": 100000,
+        "artists": [{ "id": "a2", "name": "First" }, { "id": "a3", "name": "Second" }],
+        "album": { "id": "al2", "name": "Another Album", "images": [] }
       }
     },
     { "added_at": "2025-01-02T00:00:00Z", "track": null },
     {
       "added_at": "2025-01-03T00:00:00Z",
-      "item": { "type": "episode", "id": "e1", "uri": "spotify:episode:e1", "name": "Подкаст" }
+      "item": { "type": "episode", "id": "e1", "uri": "spotify:episode:e1", "name": "Podcast" }
     }
   ]
 }

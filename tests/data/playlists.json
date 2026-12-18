@@ -8,19 +8,19 @@
   "items": [
     {
       "id": "pl1",
-      "name": "Дорога",
+      "name": "Road Trip",
       "uri": "spotify:playlist:pl1",
       "images": [{ "url": "https://i.scdn.co/image/pl1-640", "width": 640, "height": 640 }],
-      "owner": { "id": "u1", "display_name": "Тестовый Пользователь" },
+      "owner": { "id": "u1", "display_name": "Test User" },
       "items": { "href": "https://api.spotify.com/v1/playlists/pl1/items", "total": 42 }
     },
     null,
     {
       "id": "pl2",
-      "name": "Без обложки",
+      "name": "No Cover",
       "uri": "spotify:playlist:pl2",
       "images": null,
-      "owner": { "id": "u2", "display_name": "Другой" },
+      "owner": { "id": "u2", "display_name": "Someone Else" },
       "tracks": { "href": "https://api.spotify.com/v1/playlists/pl2/tracks", "total": 0 }
     }
   ]

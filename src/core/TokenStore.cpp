@@ -7,7 +7,7 @@
 #endif
 
 namespace {
-// Как запись будет называться в keyring (видно в программе «Пароли и ключи» → seahorse).
+// How the entry is named in the keyring (visible in "Passwords and Keys" → seahorse).
 constexpr auto kService = "audio_player";
 constexpr auto kKey = "spotify_refresh_token";
 }
@@ -28,11 +28,11 @@ bool TokenStore::isPersistent()
 
 #ifdef HAVE_QTKEYCHAIN
 
-// Схема у всех трёх функций одинаковая:
-//   1. создаём «задание» (Job) для keyring;
-//   2. подписываемся на его сигнал finished;
-//   3. запускаем start() и сразу выходим — ответ придёт позже, в лямбду.
-// setAutoDelete(true): задание само удалится после finished, утечки памяти не будет.
+// All three functions follow the same pattern:
+//   1. create a keyring "job";
+//   2. subscribe to its finished signal;
+//   3. call start() and return immediately: the answer arrives later, in the lambda.
+// setAutoDelete(true): the job deletes itself after finished, so there is no memory leak.
 
 void TokenStore::load()
 {
@@ -43,7 +43,7 @@ void TokenStore::load()
         if (job->error() == QKeychain::NoError)
             emit loaded(job->textData());
         else if (job->error() == QKeychain::EntryNotFound)
-            emit loaded({});              // ещё не входили — это не ошибка
+            emit loaded({});              // never logged in yet: not an error
         else
             emit failed(job->errorString());
     });
@@ -79,10 +79,10 @@ void TokenStore::clear()
     job->start();
 }
 
-#else  // без QtKeychain: только память
+#else  // without QtKeychain: memory only
 
-// Сигналы испускаем через QTimer::singleShot(0, ...), то есть «на следующем шаге цикла событий».
-// Так поведение такое же асинхронное, как с keyring, и вызывающий код не надо переписывать.
+// Signals are emitted via QTimer::singleShot(0, ...), i.e. "on the next event-loop iteration".
+// That keeps the behaviour as asynchronous as with the keyring, so calling code does not change.
 
 void TokenStore::load()
 {

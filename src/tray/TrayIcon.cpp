@@ -8,31 +8,31 @@
 
 TrayIcon::TrayIcon(QObject *parent)
     : QSystemTrayIcon(parent)
-    , m_menu(new QMenu)   // у QMenu нет родителя-виджета, поэтому удаляем сами в деструкторе
+    , m_menu(new QMenu)   // QMenu has no parent widget, so we delete it ourselves in the destructor
 {
     setIcon(makeIcon());
     setToolTip("Audio Player");
 
-    // Меню по правому клику. Сверху — что играет и кнопки управления (видны, когда есть трек).
+    // Right-click menu. At the top: what is playing and the controls (visible when there is a track).
     m_nowPlayingAction = m_menu->addAction(QString());
-    m_nowPlayingAction->setEnabled(false);   // просто надпись, нажимать нечего
-    m_previousAction = m_menu->addAction("⏮  Предыдущий", this, &TrayIcon::previousRequested);
-    m_playPauseAction = m_menu->addAction("▶  Играть", this, &TrayIcon::playPauseRequested);
-    m_nextAction = m_menu->addAction("⏭  Следующий", this, &TrayIcon::nextRequested);
+    m_nowPlayingAction->setEnabled(false);   // just a label, nothing to click
+    m_previousAction = m_menu->addAction("⏮  Previous", this, &TrayIcon::previousRequested);
+    m_playPauseAction = m_menu->addAction("▶  Play", this, &TrayIcon::playPauseRequested);
+    m_nextAction = m_menu->addAction("⏭  Next", this, &TrayIcon::nextRequested);
     m_controlsSeparator = m_menu->addSeparator();
     setNowPlaying({}, {}, false);
 
-    m_menu->addAction("Показать / спрятать окно", this, &TrayIcon::toggleWindowRequested);
-    // Пункт с галочкой: включить/выключить панель вверху экрана.
-    m_topBarAction = m_menu->addAction("Панель вверху экрана");
+    m_menu->addAction("Show / hide window", this, &TrayIcon::toggleWindowRequested);
+    // Checkable item: turn the top bar on/off.
+    m_topBarAction = m_menu->addAction("Top bar");
     m_topBarAction->setCheckable(true);
     connect(m_topBarAction, &QAction::toggled, this, &TrayIcon::topBarToggled);
     m_menu->addSeparator();
-    m_menu->addAction("Выйти", this, &TrayIcon::quitRequested);
+    m_menu->addAction("Quit", this, &TrayIcon::quitRequested);
     setContextMenu(m_menu);
 
-    // Левый клик по иконке. Внимание: в GNOME через AppIndicator левый клик
-    // обычно тоже открывает меню, и сигнал activated может не прийти — это нормально.
+    // Left click on the icon. Note: on GNOME with AppIndicator a left click
+    // usually opens the menu too, and the activated signal may not arrive; that is fine.
     connect(this, &QSystemTrayIcon::activated, this, &TrayIcon::onActivated);
 }
 
@@ -43,7 +43,7 @@ TrayIcon::~TrayIcon()
 
 void TrayIcon::setTopBarChecked(bool checked)
 {
-    const QSignalBlocker blocker(m_topBarAction);   // не отправлять topBarToggled в ответ
+    const QSignalBlocker blocker(m_topBarAction);   // do not emit topBarToggled in response
     m_topBarAction->setChecked(checked);
 }
 
@@ -59,9 +59,9 @@ void TrayIcon::setNowPlaying(const QString &title, const QString &artists, bool 
         return;
     }
     const QString line = artists.isEmpty() ? title : title + QStringLiteral(" — ") + artists;
-    // Длинные названия в меню обрезаем, чтобы меню не растягивалось на пол-экрана.
+    // Long titles in the menu are elided so the menu does not stretch across half the screen.
     m_nowPlayingAction->setText(line.size() > 60 ? line.left(57) + QStringLiteral("…") : line);
-    m_playPauseAction->setText(isPlaying ? "⏸  Пауза" : "▶  Играть");
+    m_playPauseAction->setText(isPlaying ? "⏸  Pause" : "▶  Play");
     setToolTip((isPlaying ? QStringLiteral("▶ ") : QStringLiteral("⏸ ")) + line);
 }
 
@@ -71,8 +71,8 @@ void TrayIcon::onActivated(QSystemTrayIcon::ActivationReason reason)
         emit toggleWindowRequested();
 }
 
-// Рисуем иконку кодом, чтобы на первом этапе не зависеть от файлов и SVG-плагина.
-// Позже заменим на нормальную иконку из resources/icons/.
+// The icon is drawn in code so the first stage does not depend on files and the SVG plugin.
+// Later it will be replaced with a proper icon from resources/icons/.
 QIcon TrayIcon::makeIcon()
 {
     QPixmap pix(64, 64);
@@ -81,10 +81,10 @@ QIcon TrayIcon::makeIcon()
     QPainter p(&pix);
     p.setRenderHint(QPainter::Antialiasing);
     p.setPen(Qt::NoPen);
-    p.setBrush(QColor("#8f72ff"));          // фиолетовый круг — цвет акцента из Theme.qml
+    p.setBrush(QColor("#8f72ff"));          // purple circle: the accent colour from Theme.qml
     p.drawEllipse(4, 4, 56, 56);
 
-    p.setBrush(QColor("#ffffff"));          // белый треугольник «play»
+    p.setBrush(QColor("#ffffff"));          // white "play" triangle
     const QPointF play[] = { {26, 18}, {26, 46}, {48, 32} };
     p.drawPolygon(play, 3);
 

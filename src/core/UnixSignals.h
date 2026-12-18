@@ -4,16 +4,16 @@
 
 class QSocketNotifier;
 
-// Аккуратное завершение по Ctrl+C (SIGINT) и SIGTERM.
+// Graceful shutdown on Ctrl+C (SIGINT) and SIGTERM.
 //
-// По умолчанию Ctrl+C убивает программу мгновенно: деструкторы не вызываются, и Spotify,
-// который мы запустили в фоне, остаётся висеть. Здесь сигнал превращается в обычный
-// Qt-сигнал quitRequested(), после которого программа выходит штатно.
+// By default Ctrl+C kills the program instantly: destructors do not run, and the Spotify
+// we started in the background is left hanging. Here the signal is turned into an ordinary
+// Qt signal, quitRequested(), after which the program exits normally.
 //
-// Тонкость: внутри обработчика Unix-сигнала почти ничего нельзя делать (нельзя трогать Qt,
-// выделять память). Безопасно только write() в файловый дескриптор. Поэтому обработчик пишет
-// один байт в «трубу» (socketpair), а QSocketNotifier уже в обычном цикле событий Qt
-// замечает этот байт и испускает quitRequested(). Это классический приём «self-pipe».
+// The catch: almost nothing is allowed inside a Unix signal handler (no Qt, no memory
+// allocation). Only write() to a file descriptor is safe. So the handler writes one byte
+// into a "pipe" (socketpair), and a QSocketNotifier in the normal Qt event loop
+// notices that byte and emits quitRequested(). This is the classic "self-pipe" trick.
 class UnixSignals : public QObject
 {
     Q_OBJECT

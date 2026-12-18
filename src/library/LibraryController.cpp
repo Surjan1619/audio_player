@@ -5,19 +5,15 @@
 #include "spotify/SpotifyAuth.h"
 
 namespace {
-// Пределы дозагрузки: 20 × 50 = 1000 плейлистов, 10 × 100 = 1000 треков.
-// Больше в одном списке почти не бывает, а запросов к Spotify это экономит.
+// Pagination limits: 20 × 50 = 1000 playlists, 10 × 100 = 1000 tracks.
+// One list rarely holds more, and this saves requests to Spotify.
 constexpr int kMaxPlaylistPages = 20;
 constexpr int kMaxTrackPages = 10;
 
 QString trackCountText(int n)
 {
-    // Русские окончания: 1 трек, 2–4 трека, 5–20 треков, 21 трек…
-    const int mod10 = n % 10, mod100 = n % 100;
-    const char *word = (mod10 == 1 && mod100 != 11)                               ? "трек"
-                       : (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) ? "трека"
-                                                                                    : "треков";
-    return QString::number(n) + ' ' + QString::fromUtf8(word);
+    // English plural: 1 track, 2 tracks, 21 tracks…
+    return QString::number(n) + (n == 1 ? QStringLiteral(" track") : QStringLiteral(" tracks"));
 }
 }
 
@@ -28,7 +24,7 @@ LibraryController::LibraryController(SpotifyApi &api, SpotifyAuth &auth, PlayerC
     , m_auth(auth)
     , m_player(player)
 {
-    // Вошли — загружаем библиотеку; вышли — очищаем, чтобы не показывать чужие данные.
+    // Logged in: load the library; logged out: clear it so no one else's data is shown.
     connect(&m_auth, &SpotifyAuth::stateChanged, this, [this] {
         if (m_auth.state() == SpotifyAuth::State::LoggedIn) {
             refresh();
@@ -59,14 +55,14 @@ void LibraryController::loadPlaylistPage(const QString &nextUrl, int generation,
                          [this, generation, pagesLeft](const spotify::Page<spotify::Playlist> &page,
                                                        const spotify::ApiError &error) {
         if (generation != m_playlistsGeneration)
-            return;   // устаревший ответ
+            return;   // stale response
         if (error.isError()) {
-            setError(QStringLiteral("Не удалось загрузить плейлисты: ") + describe(error));
+            setError(QStringLiteral("Could not load playlists: ") + describe(error));
         } else {
             m_playlists.append(page.items);
             if (!page.next.isEmpty() && pagesLeft > 1) {
                 loadPlaylistPage(page.next, generation, pagesLeft - 1);
-                return;   // ещё грузим
+                return;   // still loading
             }
         }
         m_loadingPlaylists = false;
@@ -111,12 +107,12 @@ void LibraryController::openAlbum(const spotify::Album &album)
     m_currentTitle = album.name;
     QStringList parts{ album.artistNames() };
     if (!album.releaseDate.isEmpty())
-        parts << album.releaseDate.left(4);   // только год
+        parts << album.releaseDate.left(4);   // year only
     if (album.totalTracks > 0)
         parts << trackCountText(album.totalTracks);
     m_currentSubtitle = parts.join(QStringLiteral(" · "));
     m_currentImageUrl = album.imageUrl;
-    m_currentUri = album.uri;   // альбом — тоже контекст: дальше Spotify пойдёт по нему
+    m_currentUri = album.uri;   // an album is a context too: Spotify continues through it
     m_currentTotal = album.totalTracks;
     startTracks();
     loadTrackPage({}, ++m_tracksGeneration, kMaxTrackPages);
@@ -125,13 +121,13 @@ void LibraryController::openAlbum(const spotify::Album &album)
 void LibraryController::openLikedSongs()
 {
     m_source = Source::Liked;
-    m_currentTitle = QStringLiteral("Любимые треки");
-    m_currentSubtitle = QStringLiteral("Треки, которые вы отметили ♥");
+    m_currentTitle = QStringLiteral("Liked Songs");
+    m_currentSubtitle = QStringLiteral("Songs you marked with ♥");
     m_currentImageUrl.clear();
-    m_currentUri.clear();   // у «Любимых» нет context_uri — играем списком треков
+    m_currentUri.clear();   // "Liked Songs" has no context_uri: play a list of tracks
     m_currentTotal = 0;
     startTracks();
-    loadTrackPage({}, ++m_tracksGeneration, kMaxTrackPages * 2);   // страницы по 50
+    loadTrackPage({}, ++m_tracksGeneration, kMaxTrackPages * 2);   // pages of 50
 }
 
 QString LibraryController::currentKind() const
@@ -152,12 +148,12 @@ void LibraryController::loadTrackPage(const QString &nextUrl, int generation, in
             return;
         if (error.isError()) {
             setError(error.httpStatus == 403
-                         ? QStringLiteral("Spotify не даёт читать этот плейлист (403). Так бывает с "
-                                          "плейлистами, которые составил сам Spotify.")
-                         : QStringLiteral("Не удалось загрузить треки: ") + describe(error));
+                         ? QStringLiteral("Spotify does not allow reading this playlist (403). This happens with "
+                                          "playlists made by Spotify itself.")
+                         : QStringLiteral("Could not load tracks: ") + describe(error));
         } else {
             if (m_tracks.rowCount() == 0 && m_source == Source::Liked) {
-                // Для «Любимых» общее число узнаём только из ответа.
+                // For "Liked Songs" the total is known only from the response.
                 m_currentTotal = page.total;
                 m_currentSubtitle = trackCountText(page.total);
                 emit currentChanged();
@@ -185,9 +181,9 @@ void LibraryController::playRow(int row)
     if (!t)
         return;
     if (!m_currentUri.isEmpty())
-        m_player.playContext(m_currentUri, t->uri);   // плейлист: дальше Spotify пойдёт по нему
+        m_player.playContext(m_currentUri, t->uri);   // playlist: Spotify continues through it
     else
-        m_player.playTracks(m_tracks.uris(), row);    // «Любимые»: передаём список треков
+        m_player.playTracks(m_tracks.uris(), row);    // "Liked Songs": pass the list of tracks
 }
 
 void LibraryController::setError(const QString &message)
@@ -201,6 +197,6 @@ void LibraryController::setError(const QString &message)
 QString LibraryController::describe(const spotify::ApiError &error)
 {
     if (error.httpStatus == 0)
-        return QStringLiteral("нет связи с сервером");
-    return QStringLiteral("код %1 %2").arg(error.httpStatus).arg(error.message);
+        return QStringLiteral("no connection to the server");
+    return QStringLiteral("code %1 %2").arg(error.httpStatus).arg(error.message);
 }

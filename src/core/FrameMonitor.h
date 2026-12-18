@@ -6,18 +6,18 @@
 
 class QQuickWindow;
 
-// Датчик рывков — для отладки плавности. Включается флагом --debug-frames или
-// переменной AUDIO_PLAYER_DEBUG_FRAMES=1 и пишет в терминал только настоящие заминки:
+// Stutter detector, for debugging smoothness. Enabled with the --debug-frames flag or
+// AUDIO_PLAYER_DEBUG_FRAMES=1 and prints only real hitches to the terminal:
 //
-//   • «долгий кадр»: от начала подготовки кадра (beforeSynchronizing) до его вывода
-//     на экран (frameSwapped) прошло больше 50 мс. Меряем в потоке отрисовки, поэтому
-//     видно и то, что основной поток не замечает: например, когда оконная система
-//     придерживает показ кадра. Паузы, когда кадр просто не нужен (ничего не движется),
-//     сюда не попадают — раньше датчик по паузам между кадрами путал их с рывками;
-//   • «основной поток занят»: таймер на 10 мс сработал с опозданием больше 80 мс —
-//     значит, цикл событий что-то держало (тяжёлая работа, ожидание видеокарты).
+//   • "slow frame": more than 50 ms passed from the start of frame preparation
+//     (beforeSynchronizing) to its presentation (frameSwapped). Measured on the render thread, so
+//     it also catches what the GUI thread does not notice, e.g. when the window system
+//     holds back a frame. Pauses when no frame is needed (nothing moves) are not counted:
+//     the earlier version, based on gaps between frames, confused them with stutters;
+//   • "GUI thread busy": a 10 ms timer fired more than 80 ms late, which means
+//     something held the event loop (heavy work, waiting for the GPU).
 //
-// К каждой записи добавляется, видно ли главное окно, — чтобы сравнивать случаи.
+// Every report includes whether the main window is visible, so the cases can be compared.
 class FrameMonitor : public QObject
 {
     Q_OBJECT
