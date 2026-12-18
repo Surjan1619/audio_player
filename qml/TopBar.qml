@@ -121,30 +121,45 @@ Window {
             peeking = false   // the mouse arrived: the notification is no longer needed
     }
 
-    // Expand with a slight delay (ignore the mouse just passing by), collapse with some slack.
-    Timer { id: expandTimer; interval: 50; onTriggered: bar.expanded = true }
+    // Expand with a delay (ignore the mouse just passing by), collapse with some slack.
+    Timer { id: expandTimer; interval: 150; onTriggered: bar.expanded = true }
     Timer { id: collapseTimer; interval: 300; onTriggered: bar.expanded = false }
     Timer { id: peekTimer; interval: 3200; onTriggered: bar.peeking = false }
     Timer { id: volumeTimer; interval: 1200; onTriggered: bar.volumeShown = false }
 
+    // Is the mouse over the capsule itself? The window mask also includes a 40 px margin around it
+    // (for the shadow and glow), and the window gets hover events there too. Reacting to plain
+    // "hovered" made the bar expand when the mouse was only NEAR it. So we check the position:
+    // the capsule's width, and from the screen edge (y = 0) to its bottom. The strip above the
+    // capsule is included on purpose: "throwing" the mouse against the top edge still opens it.
+    readonly property bool overIsland: {
+        if (!hover.hovered)
+            return false
+        const p = hover.point.position
+        return p.x >= island.x && p.x <= island.x + island.width
+            && p.y >= 0 && p.y <= island.y + island.height
+    }
+    onOverIslandChanged: {
+        console.info(topBarLog, "over capsule:", overIsland)
+        if (overIsland) {
+            collapseTimer.stop()
+            expandTimer.restart()
+        } else {
+            expandTimer.stop()
+            collapseTimer.restart()
+        }
+    }
+
     // The root item is the parent of ALL content. A HoverHandler on it counts "mouse inside"
     // even when it is over a child button (the buttons accept hover themselves for highlighting).
+    // Whether that is over the capsule or only over the margin is decided by overIsland above.
     Item {
         id: content
         anchors.fill: parent
 
         HoverHandler {
             id: hover
-            onHoveredChanged: {
-                console.info(topBarLog, "hover:", hovered)
-                if (hovered) {
-                    collapseTimer.stop()
-                    expandTimer.restart()
-                } else {
-                    expandTimer.stop()
-                    collapseTimer.restart()
-                }
-            }
+            onHoveredChanged: console.info(topBarLog, "hover (window):", hovered)
         }
 
         // The mouse wheel controls the volume. A touchpad sends many small steps, so we accumulate
