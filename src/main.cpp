@@ -6,9 +6,12 @@
 #include <QCommandLineParser>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QTimer>
 
+#include "core/CachingNetworkFactory.h"
 #include "core/Settings.h"
 #include "core/TokenStore.h"
+#include "library/LibraryController.h"
 #include "player/LibrespotProcess.h"
 #include "player/PlayerController.h"
 #include "player/SpotifyClientProcess.h"
@@ -50,6 +53,11 @@ static int runKeychainTest(QApplication &app)
 
 int main(int argc, char *argv[])
 {
+    // Стиль Qt Quick Controls «Basic»: его можно полностью перерисовать (свои слайдеры, кнопки).
+    // Системный стиль (Fusion и т.п.) часть настроек игнорирует. Переменную, заданную вами, не трогаем.
+    if (!qEnvironmentVariableIsSet("QT_QUICK_CONTROLS_STYLE"))
+        qputenv("QT_QUICK_CONTROLS_STYLE", "Basic");
+
     // QApplication (а не QGuiApplication), потому что QSystemTrayIcon и QMenu — из модуля Widgets.
     QApplication app(argc, argv);
     app.setApplicationName("audio_player");      // → ~/.config/audio_player/ для QSettings
@@ -71,6 +79,14 @@ int main(int argc, char *argv[])
     parser.addOption(clientIdOption);
     parser.addOption(testKeychainOption);
     parser.addOption(enableLibrespotOption);
+    // Для разработки: снять окно в PNG через 10 секунд и выйти (удобно проверять дизайн).
+    const QCommandLineOption screenshotOption(
+        "screenshot", "Сохранить снимок окна в <file> через 10 секунд и выйти.", "file");
+    const QCommandLineOption screenshotPageOption(
+        "screenshot-page", "Какую страницу открыть для снимка: home, library, playlist, liked, status.",
+        "page", "home");
+    parser.addOption(screenshotOption);
+    parser.addOption(screenshotPageOption);
     parser.process(app);   // при --help / --version печатает текст и сам завершает программу
 
     // Settings создаём после setOrganizationName/setApplicationName — от них зависит путь к файлу.
@@ -149,8 +165,16 @@ int main(int argc, char *argv[])
             useOfficialClient();
     });
 
+    // Библиотека: плейлисты, «Любимые треки», треки открытого плейлиста (этап 6).
+    LibraryController library(api, auth, player);
+    CachingNetworkFactory coverCache;
+
     // Движок QML: читает Main.qml и создаёт из него окно.
     QQmlApplicationEngine engine;
+
+    // Обложки (Image { source: "https://…" }) — через дисковый кэш ~/.cache/audio_player/audio_player/covers.
+    // Движок не забирает фабрику себе, поэтому она должна жить дольше движка — объявлена до него.
+    engine.setNetworkAccessManagerFactory(&coverCache);
 
     // Если QML не загрузился (ошибка в файле) — завершаемся с кодом ошибки, а не висим без окна.
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed,
@@ -158,17 +182,15 @@ int main(int argc, char *argv[])
                      Qt::QueuedConnection);
 
     // Передаём в QML начальные значения свойств окна (они объявлены в Main.qml как `required property`).
-    // Это самый простой способ отдать данные из C++ в QML. На этапе 6 перейдём на объекты с сигналами,
-    // чтобы окно обновлялось само, когда данные меняются.
-    //
-    // Исключение — auth: это живой объект. QML подписывается на его сигналы (stateChanged и т.д.),
-    // поэтому надпись «Вы вошли как …» появится сама, когда придёт ответ от Spotify.
+    // Простые значения (clientIdSet и т.п.) не меняются во время работы. Объекты (auth, player,
+    // library…) — живые: QML подписывается на их сигналы, и окно обновляется само.
     engine.setInitialProperties({
         { "clientIdSet", settings.hasClientId() },
         { "keyringAvailable", TokenStore::isPersistent() },
         { "redirectUri", settings.redirectUri() },
         { "auth", QVariant::fromValue(&auth) },
         { "player", QVariant::fromValue(&player) },
+        { "library", QVariant::fromValue(&library) },
         { "librespot", QVariant::fromValue(&librespot) },
         { "spotifyClient", QVariant::fromValue(&spotifyClient) },
     });
@@ -199,6 +221,26 @@ int main(int argc, char *argv[])
 
     // Если уже входили раньше — тихо восстановить сессию по refresh-токену из keyring.
     auth.restoreSession();
+
+    if (parser.isSet(screenshotOption)) {
+        const QString file = parser.value(screenshotOption);
+        const QString page = parser.value(screenshotPageOption);
+        // Через 4 с (вход и плейлисты загрузились) открываем страницу, через 10 с — снимок.
+        QTimer::singleShot(4000, window, [window, page] {
+            if (page == QLatin1String("playlist"))
+                QMetaObject::invokeMethod(window, "openPlaylist", Q_ARG(QVariant, 0));
+            else if (page == QLatin1String("liked"))
+                QMetaObject::invokeMethod(window, "openLiked");
+            else if (page != QLatin1String("home"))
+                QMetaObject::invokeMethod(window, "navigate", Q_ARG(QVariant, page));
+        });
+        QTimer::singleShot(10000, window, [window, file] {
+            // grabWindow рисует наше окно в картинку сам — работает и под Wayland.
+            const bool ok = window->grabWindow().save(file);
+            qInfo() << (ok ? "Снимок сохранён:" : "Не удалось сохранить снимок:") << file;
+            QCoreApplication::quit();
+        });
+    }
 
     // Запускаем цикл событий: дальше программа только реагирует на события (клики, сеть, таймеры).
     return app.exec();

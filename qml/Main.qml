@@ -1,30 +1,40 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 
-// Главное окно. Пока здесь только статус готовности — на этапе 6 появятся боковая панель,
-// контент и плеер-бар. Логики здесь не будет: только внешний вид и анимации.
+// Главное окно.
+//   Не вошли  → экран входа (LoginPage).
+//   Вошли     → боковая панель слева, страница справа, плеер-бар внизу.
+//
+// Логики здесь нет: окно только решает, какую страницу показать, и передаёт страницам
+// объекты из C++ (player, library, auth…). Вся работа — в C++-классах.
 ApplicationWindow {
     id: root
-    width: 1000
-    height: 780
-    minimumWidth: 640
-    minimumHeight: 400
+    width: 1280
+    height: 820
+    minimumWidth: 900
+    minimumHeight: 600
     visible: true
     title: "Audio Player"
-    color: "#121212"
+    color: Theme.bg
+    font.pixelSize: Theme.fontBody
 
     // Эти значения передаёт main.cpp через engine.setInitialProperties(...).
-    // `required` значит: без них окно не создастся — так не забудем их передать.
     required property bool clientIdSet
     required property bool keyringAvailable
     required property string redirectUri
-    required property SpotifyAuth auth     // живой объект из C++: свойства обновляются сами
+    required property SpotifyAuth auth
     required property PlayerController player
+    required property LibraryController library
     required property LibrespotProcess librespot
     required property SpotifyClientProcess spotifyClient
 
     readonly property bool loggedIn: auth.state === SpotifyAuth.LoggedIn
-    readonly property bool busy: auth.state === SpotifyAuth.LoggingIn
+
+    // Какая страница открыта: "home", "search", "library", "playlist", "liked", "status".
+    property string page: "home"
+    property int playlistRow: -1
 
     // Крестик окна не завершает программу, а прячет окно в трей.
     onClosing: (close) => {
@@ -32,132 +42,164 @@ ApplicationWindow {
         root.hide()
     }
 
-    // Одна строка статуса: зелёная точка — готово, серая — ещё нет.
-    component StatusRow: Row {
-        property bool ok
-        property string label
-        property string hint
-        spacing: 12
-
-        Rectangle {
-            width: 10; height: 10; radius: 5
-            anchors.verticalCenter: parent.verticalCenter
-            color: ok ? "#1ed760" : "#535353"
-        }
-        Column {
-            Text { text: label; color: "#ffffff"; font.pixelSize: 15 }
-            Text {
-                text: hint
-                visible: hint.length > 0
-                color: "#b3b3b3"
-                font.pixelSize: 12
-            }
-        }
+    // --- Навигация ---
+    // StackView.replace меняет страницу с анимацией (см. replaceEnter/replaceExit ниже).
+    function navigate(name) {
+        if (page === name)
+            return
+        page = name
+        playlistRow = -1
+        const pages = { home: homePage, search: searchPage, library: libraryPage, status: statusPage }
+        stack.replace(null, pages[name])
+    }
+    function openPlaylist(row) {
+        library.openPlaylist(row)
+        page = "playlist"
+        playlistRow = row
+        stack.replace(null, playlistPage)
+    }
+    function openLiked() {
+        library.openLikedSongs()
+        page = "liked"
+        playlistRow = -1
+        stack.replace(null, playlistPage)
     }
 
-    // Слева — статус и кнопка входа, справа — карточка «Сейчас играет» (только после входа).
-    Row {
-        anchors.centerIn: parent
-        spacing: 56
+    // Вышли из аккаунта — при следующем входе начнём с «Главной».
+    onLoggedInChanged: if (!loggedIn) { page = "home"; playlistRow = -1; stack.replace(null, homePage) }
 
-        Column {
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 28
+    // Страницы. Component — «чертёж»: страница создаётся, только когда её открывают.
+    Component { id: homePage; HomePage { player: root.player; library: root.library; userName: root.auth.userName
+                                         onOpenPlaylist: (row) => root.openPlaylist(row) } }
+    Component { id: libraryPage; LibraryPage { player: root.player; library: root.library
+                                               onOpenPlaylist: (row) => root.openPlaylist(row) } }
+    Component { id: playlistPage; PlaylistPage { player: root.player; library: root.library } }
+    Component { id: searchPage; PlaceholderPage { iconName: "search"; title: "Поиск"
+                                                  subtitle: "Появится на этапе 9: треки, альбомы, исполнители" } }
+    Component { id: statusPage; StatusPage { auth: root.auth; librespot: root.librespot
+                                             spotifyClient: root.spotifyClient
+                                             keyringAvailable: root.keyringAvailable
+                                             redirectUri: root.redirectUri } }
 
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: "Audio Player"
-                color: "#ffffff"
-                font.pixelSize: 32
-                font.bold: true
+    // ---------- Экран входа ----------
+    LoginPage {
+        anchors.fill: parent
+        auth: root.auth
+        clientIdSet: root.clientIdSet
+        opacity: root.loggedIn ? 0 : 1
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: Theme.slow } }
+    }
+
+    // ---------- Основной интерфейс ----------
+    Item {
+        id: shell
+        anchors.fill: parent
+        anchors.margins: Theme.gap
+        opacity: root.loggedIn ? 1 : 0
+        visible: opacity > 0
+        // При входе интерфейс проявляется и чуть «подъезжает» снизу.
+        transform: Translate { y: root.loggedIn ? 0 : 24; Behavior on y { NumberAnimation { duration: Theme.slow; easing.type: Easing.OutCubic } } }
+        Behavior on opacity { NumberAnimation { duration: Theme.slow } }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: Theme.gap
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: Theme.gap
+
+                Sidebar {
+                    Layout.preferredWidth: 290
+                    Layout.fillHeight: true
+                    library: root.library
+                    currentPage: root.page
+                    currentPlaylistRow: root.playlistRow
+                    userName: root.auth.userName
+                    onNavigate: (name) => root.navigate(name)
+                    onOpenPlaylist: (row) => root.openPlaylist(row)
+                    onOpenLiked: root.openLiked()
+                }
+
+                // Панель контента: страницы сменяют друг друга внутри неё.
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    color: Theme.surface
+                    radius: Theme.radiusLarge
+                    clip: true   // градиенты страниц не вылезают за скруглённые углы
+
+                    StackView {
+                        id: stack
+                        anchors.fill: parent
+                        initialItem: homePage
+
+                        // Смена страницы: новая проявляется и подъезжает снизу, старая тает.
+                        replaceEnter: Transition {
+                            ParallelAnimation {
+                                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.normal }
+                                NumberAnimation { property: "y"; from: 18; to: 0; duration: Theme.normal + 80; easing.type: Easing.OutCubic }
+                            }
+                        }
+                        replaceExit: Transition {
+                            NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.fast }
+                        }
+                    }
+                }
             }
 
-            Column {
-                spacing: 14
-
-                StatusRow {
-                    ok: true
-                    label: "Этап 1 — каркас: окно и трей"
-                }
-                StatusRow {
-                    ok: root.keyringAvailable
-                    label: root.keyringAvailable ? "Этап 2 — токены хранятся в системном keyring"
-                                                 : "Этап 2 — keyring не подключён (токены только в памяти)"
-                    hint: root.keyringAvailable ? "" : "sudo apt install qtkeychain-qt6-dev и пересобрать"
-                }
-                StatusRow {
-                    ok: root.clientIdSet
-                    label: root.clientIdSet ? "Client ID Spotify задан"
-                                            : "Client ID Spotify не задан"
-                    hint: root.clientIdSet ? "Redirect URI: " + root.redirectUri
-                                           : "./build/audio_player --client-id <id>"
-                }
-                StatusRow {
-                    ok: root.loggedIn
-                    label: root.loggedIn ? "Этап 3 — вы вошли как " + root.auth.userName
-                           : root.busy   ? "Этап 3 — входим… (подтвердите в браузере)"
-                                         : "Этап 3 — вход через Spotify"
-                    hint: root.auth.errorString
-                }
-                StatusRow {
-                    readonly property int st: root.librespot.state
-                    ok: st === LibrespotProcess.Running
-                    label: st === LibrespotProcess.Running  ? "Свой звук: «" + root.librespot.deviceName + "» готов"
-                         : st === LibrespotProcess.Starting ? "Свой звук: запускаем librespot…"
-                         : st === LibrespotProcess.NotInstalled ? "Свой звук: librespot не установлен"
-                         : st === LibrespotProcess.Failed   ? "Свой звук: ошибка librespot"
-                         : st === LibrespotProcess.Disabled ? "Свой звук: выключен (Spotify не выдаёт ключи)"
-                                                            : "Свой звук: выключен (нужен вход)"
-                    hint: st === LibrespotProcess.NotInstalled ? "cargo install librespot --locked --features pulseaudio-backend"
-                                                               : root.librespot.errorString
-                }
-                StatusRow {
-                    visible: root.spotifyClient.state !== SpotifyClientProcess.NotInstalled
-                    ok: root.spotifyClient.state === SpotifyClientProcess.Running
-                    label: root.spotifyClient.state === SpotifyClientProcess.Running
-                           ? (root.spotifyClient.startedByUs ? "Официальный Spotify запущен в фоне"
-                                                             : "Официальный Spotify (запущен вами)")
-                           : "Официальный Spotify: не запущен"
-                    hint: root.spotifyClient.state === SpotifyClientProcess.Running
-                          ? "Звук играет через него; закроется вместе с программой, если запускали мы"
-                          : "Запустится сам, если librespot не работает"
-                }
-            }
-
-            // Кнопка входа/выхода. Логики здесь нет — только вызов метода C++ (Q_INVOKABLE).
-            Button {
-                id: loginButton
-                anchors.horizontalCenter: parent.horizontalCenter
-                enabled: root.clientIdSet && !root.busy
-                text: root.loggedIn ? "Выйти" : "Войти через Spotify"
-                onClicked: root.loggedIn ? root.auth.logout() : root.auth.login()
-
-                // Свой вид кнопки: зелёная «таблетка», чуть увеличивается при наведении.
-                contentItem: Text {
-                    text: loginButton.text
-                    color: root.loggedIn ? "#ffffff" : "#121212"
-                    font.pixelSize: 15
-                    font.bold: true
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                }
-                background: Rectangle {
-                    implicitWidth: 240
-                    implicitHeight: 44
-                    radius: height / 2
-                    color: root.loggedIn ? "transparent" : "#1ed760"
-                    border.color: root.loggedIn ? "#727272" : "transparent"
-                    opacity: loginButton.enabled ? 1.0 : 0.4
-                }
-                scale: hovered ? 1.04 : 1.0
-                Behavior on scale { NumberAnimation { duration: 120 } }   // первая анимация проекта
+            PlayerBar {
+                Layout.fillWidth: true
+                player: root.player
             }
         }
 
-        NowPlayingCard {
-            anchors.verticalCenter: parent.verticalCenter
-            visible: root.loggedIn
-            player: root.player
+        // ---------- Всплывающее сообщение об ошибке над плеер-баром ----------
+        Rectangle {
+            id: toast
+            property string message
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: parent.height - 88 - Theme.gap - height - 12
+            width: Math.min(toastText.implicitWidth + 40, parent.width * 0.6)
+            height: toastText.implicitHeight + 20
+            radius: height / 2
+            color: Theme.surfaceHigh
+            border.color: Qt.alpha(Theme.error, 0.6)
+            opacity: 0
+            visible: opacity > 0
+
+            Text {
+                id: toastText
+                anchors.centerIn: parent
+                width: Math.min(implicitWidth, root.width * 0.6 - 40)
+                text: toast.message
+                color: Theme.text
+                font.pixelSize: Theme.fontSmall
+                wrapMode: Text.WordWrap
+                horizontalAlignment: Text.AlignHCenter
+            }
+
+            function show(text) {
+                if (text.length === 0)
+                    return
+                message = text
+                toastAnim.restart()
+            }
+
+            // Появиться → подождать 5 секунд → исчезнуть.
+            SequentialAnimation {
+                id: toastAnim
+                NumberAnimation { target: toast; property: "opacity"; to: 1; duration: Theme.normal }
+                PauseAnimation { duration: 5000 }
+                NumberAnimation { target: toast; property: "opacity"; to: 0; duration: Theme.slow }
+            }
+
+            Connections {
+                target: root.player
+                function onErrorStringChanged() { toast.show(root.player.errorString) }
+            }
         }
     }
 }

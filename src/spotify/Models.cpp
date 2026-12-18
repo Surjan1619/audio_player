@@ -58,7 +58,41 @@ Playlist Playlist::fromJson(const QJsonObject &obj)
     const QJsonObject counter = obj.contains("items") ? obj.value("items").toObject()
                                                       : obj.value("tracks").toObject();
     p.trackCount = counter.value("total").toInt();
+    p.ownerName = obj.value("owner").toObject().value("display_name").toString();
     return p;
+}
+
+Page<Playlist> playlistPageFromJson(const QJsonObject &response)
+{
+    Page<Playlist> page;
+    page.next = response.value("next").toString();   // null → пустая строка
+    page.total = response.value("total").toInt();
+    for (const QJsonValue &v : response.value("items").toArray()) {
+        if (v.isObject())   // бывает null, если плейлист недоступен
+            page.items.append(Playlist::fromJson(v.toObject()));
+    }
+    return page;
+}
+
+Page<Track> trackPageFromJson(const QJsonObject &response)
+{
+    Page<Track> page;
+    page.next = response.value("next").toString();
+    page.total = response.value("total").toInt();
+    for (const QJsonValue &v : response.value("items").toArray()) {
+        const QJsonObject wrapper = v.toObject();
+        // В 2026 Spotify переименовал поле "track" в "item"; читаем оба.
+        const QJsonValue inner = wrapper.contains("item") ? wrapper.value("item")
+                                                          : wrapper.value("track");
+        if (!inner.isObject())
+            continue;   // null — трек удалён из Spotify
+        const QJsonObject obj = inner.toObject();
+        const QString type = obj.value("type").toString();
+        if (!type.isEmpty() && type != QLatin1String("track"))
+            continue;   // эпизод подкаста — пока не показываем
+        page.items.append(Track::fromJson(obj));
+    }
+    return page;
 }
 
 Device Device::fromJson(const QJsonObject &obj)

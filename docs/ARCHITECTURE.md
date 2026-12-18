@@ -31,15 +31,48 @@ audio_player/
 │   ├── spotify/Models           struct Track, Album, Device, PlaybackState  (этап 4)
 │   ├── player/PlayerController  play/pause/next, опрос состояния            (этап 5)
 │   ├── player/LibrespotProcess  запуск librespot как Connect-девайса        (этап 5)
-│   ├── models/*Model            QAbstractListModel для списков в QML        (этап 6, 9)
+│   ├── player/SpotifyClientProcess  официальный Spotify в фоне (запасной)  (этап 5)
+│   ├── library/ListModels       QAbstractListModel: плейлисты, треки        (этап 6)
+│   ├── library/LibraryController  загрузка библиотеки, «играть с трека»    (этап 6)
+│   ├── core/CachingNetworkFactory  дисковый кэш обложек для QML            (этап 6)
 │   └── platform/Mpris, TopBarPlacement   интеграция с рабочим столом       (этап 7)
-├── qml/
-│   ├── Main.qml                 главное окно
-│   ├── TopBar.qml               компактная панель вверху экрана             (этап 7)
-│   ├── Theme.qml                цвета, шрифты, длительности анимаций        (этап 6)
-│   └── components/…             кнопки, слайдеры, карточки треков
-└── resources/icons/
+└── qml/
+    ├── Main.qml                 окно: вход ↔ интерфейс, навигация, всплывающие ошибки
+    ├── Theme.qml                синглтон: цвета, шрифты, отступы, длительности анимаций
+    ├── Sidebar.qml, PlayerBar.qml           боковая панель и нижний плеер-бар
+    ├── HomePage, LibraryPage, PlaylistPage, StatusPage, LoginPage, PlaceholderPage
+    ├── Icon, IconButton, SeekBar, CoverImage, Equalizer   мелкие компоненты
+    └── TopBar.qml               компактная панель вверху экрана             (этап 7)
 ```
+
+## Главное окно (этап 6)
+
+```
+┌──────────────┬──────────────────────────────────────────────┐
+│ Sidebar      │  StackView: HomePage / LibraryPage /          │
+│  Главная     │             PlaylistPage / StatusPage         │
+│  Поиск       │  (смена страницы — StackView.replace          │
+│  Библиотека  │   с анимацией проявления)                     │
+│  Плейлисты…  │                                              │
+├──────────────┴──────────────────────────────────────────────┤
+│ PlayerBar: обложка, название │ ⏮ ▶ ⏭ + прогресс │ устройства, громкость │
+└─────────────────────────────────────────────────────────────┘
+```
+
+- **Theme.qml** — синглтон: все цвета и размеры в одном месте. Регистрируется в CMake
+  (`QT_QML_SINGLETON_TYPE`), в QML доступен как `Theme.accent`.
+- **Иконки** — векторные (`Icon.qml`: `Shape` + `PathSvg`, пути Material Icons), а не эмодзи:
+  чёткие в любом размере и любого цвета.
+- **Скруглённые обложки** — `MultiEffect` с маской (`CoverImage.qml`).
+- **Списки** — `QAbstractListModel` (`library/ListModels`): ListView создаёт делегаты только для
+  видимых строк и при дозагрузке перерисовывает только новые. Треки и плейлисты грузятся
+  страницами (`Page<T>` в Models.h, поле `next`), строки появляются по мере прихода.
+- **Играть с трека** — `PUT /me/player/play` с `context_uri` плейлиста и `offset.uri` трека:
+  дальше Spotify сам идёт по плейлисту. У «Любимых треков» нет context_uri — передаём список `uris`.
+- **Кэш обложек** — `QQmlNetworkAccessManagerFactory` + `QNetworkDiskCache`
+  (`~/.cache/audio_player/audio_player/covers`, до 200 МБ).
+- **Стиль Controls «Basic»** — задаётся в main.cpp: его можно перерисовать полностью.
+- **Снимок окна для проверки дизайна**: `./build/audio_player --screenshot shot.png --screenshot-page playlist`.
 
 ## Кто с кем общается
 
@@ -124,7 +157,7 @@ SpotifyAuth ──вошли──► LibrespotProcess::start()
                           │           --enable-oauth  (первый раз сам открывает браузер для входа)
                           ▼
                  librespot входит в Spotify ──► «Authenticated as …» ──► state = Running
-                          │ сохраняет ~/.cache/audio_player/librespot/credentials.json
+                          │ сохраняет ~/.cache/audio_player/audio_player/librespot/credentials.json
                           ▼
 PlayerController видит «Audio Player (<host>)» в /me/player/devices
                           └──► transferPlayback(id, play=false) — если нигде больше ничего не играет

@@ -29,6 +29,39 @@ class TestModels : public QObject
     Q_OBJECT
 
 private slots:
+    // Страница плейлистов: null пропускается, «items»/«tracks» для счётчика, next/total.
+    void playlistPage()
+    {
+        const Page<Playlist> page = playlistPageFromJson(loadJson("playlists.json"));
+
+        QCOMPARE(page.items.size(), 2);
+        QCOMPARE(page.total, 3);
+        QCOMPARE(page.next, QStringLiteral("https://api.spotify.com/v1/me/playlists?offset=2&limit=2"));
+
+        QCOMPARE(page.items[0].name, QStringLiteral("Дорога"));
+        QCOMPARE(page.items[0].trackCount, 42);
+        QCOMPARE(page.items[0].ownerName, QStringLiteral("Тестовый Пользователь"));
+        QCOMPARE(page.items[0].imageUrl, QUrl("https://i.scdn.co/image/pl1-640"));
+
+        QCOMPARE(page.items[1].trackCount, 0);
+        QVERIFY(page.items[1].imageUrl.isEmpty());
+    }
+
+    // Страница треков: поле «item» (новое) и «track» (старое), null и эпизоды пропускаются.
+    void trackPage()
+    {
+        const Page<Track> page = trackPageFromJson(loadJson("playlist_items.json"));
+
+        QCOMPARE(page.items.size(), 2);
+        QVERIFY(page.next.isEmpty());   // null → последняя страница
+        QCOMPARE(page.total, 4);
+
+        QCOMPARE(page.items[0].name, QStringLiteral("Новый формат"));
+        QCOMPARE(page.items[0].album.imageUrl, QUrl("https://i.scdn.co/image/al1"));
+        QCOMPARE(page.items[1].uri, QStringLiteral("spotify:track:t2"));
+        QCOMPARE(page.items[1].artistNames(), QStringLiteral("Первый, Второй"));
+    }
+
     void playbackStateWithTrack()
     {
         const PlaybackState s = PlaybackState::fromJson(loadJson("player.json"));

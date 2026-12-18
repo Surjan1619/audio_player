@@ -56,6 +56,21 @@ public:
     // GET /v1/me/player/devices — список устройств Spotify Connect
     void getDevices(QObject *context, Callback<QList<spotify::Device>> done);
 
+    // --- Библиотека (этап 6) ---
+    // Списки приходят страницами. Первый вызов — с пустым nextUrl; чтобы получить следующую
+    // страницу, передайте page.next из предыдущего ответа.
+
+    // GET /me/playlists — ваши плейлисты (созданные и сохранённые)
+    void getMyPlaylists(const QString &nextUrl, QObject *context,
+                        Callback<spotify::Page<spotify::Playlist>> done);
+    // GET /playlists/{id}/items — треки плейлиста. Если сервер не знает /items (старый API),
+    // сам повторяет запрос по старому адресу /tracks.
+    void getPlaylistTracks(const QString &playlistId, const QString &nextUrl, QObject *context,
+                           Callback<spotify::Page<spotify::Track>> done);
+    // GET /me/tracks — «Любимые треки»
+    void getSavedTracks(const QString &nextUrl, QObject *context,
+                        Callback<spotify::Page<spotify::Track>> done);
+
     // --- Команды воспроизведения (нужен Premium) ---
     // Ответ на команду — только «получилось или нет», поэтому callback принимает одну ошибку.
     // Частые ошибки: 404 «No active device» (нигде не открыт Spotify),
@@ -63,6 +78,13 @@ public:
     using DoneCallback = std::function<void(const spotify::ApiError &error)>;
 
     void play(QObject *context, DoneCallback done);                    // PUT  /me/player/play
+    // PUT /me/player/play с телом: играть плейлист/альбом (contextUri) начиная с трека offsetUri.
+    // deviceId — на каком устройстве (пусто = на активном).
+    void playContext(const QString &contextUri, const QString &offsetUri, const QString &deviceId,
+                     QObject *context, DoneCallback done);
+    // То же, но списком треков (для «Любимых треков» — у них нет context_uri).
+    void playUris(const QStringList &uris, int offset, const QString &deviceId,
+                  QObject *context, DoneCallback done);
     void pause(QObject *context, DoneCallback done);                   // PUT  /me/player/pause
     void next(QObject *context, DoneCallback done);                    // POST /me/player/next
     void previous(QObject *context, DoneCallback done);                // POST /me/player/previous
@@ -72,7 +94,8 @@ public:
     void transferPlayback(const QString &deviceId, bool play, QObject *context, DoneCallback done);
 
     // Низкоуровневый запрос — на нём построены методы выше.
-    // path — относительно https://api.spotify.com/v1, например "/me/player/next".
+    // path — относительно https://api.spotify.com/v1, например "/me/player/next",
+    // или полный адрес, начинающийся с https://api.spotify.com/v1 (так приходит page.next).
     // В done приходят: тело ответа (может быть пустым при 204) и ошибка.
     using RawCallback = std::function<void(const QByteArray &body, const spotify::ApiError &error)>;
     void request(const QByteArray &verb, const QString &path, const QByteArray &body,

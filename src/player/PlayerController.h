@@ -32,6 +32,7 @@ class PlayerController : public QObject
     Q_PROPERTY(bool hasPlayback READ hasPlayback NOTIFY stateChanged)
     Q_PROPERTY(bool isPlaying READ isPlaying NOTIFY stateChanged)
     Q_PROPERTY(QString title READ title NOTIFY stateChanged)
+    Q_PROPERTY(QString trackUri READ trackUri NOTIFY stateChanged)   // чтобы подсветить трек в списке
     Q_PROPERTY(QString artists READ artists NOTIFY stateChanged)
     Q_PROPERTY(QString albumName READ albumName NOTIFY stateChanged)
     Q_PROPERTY(QUrl coverUrl READ coverUrl NOTIFY stateChanged)
@@ -50,6 +51,7 @@ public:
     bool hasPlayback() const { return m_state.has_value(); }
     bool isPlaying() const { return m_state && m_state->isPlaying; }
     QString title() const { return track() ? track()->name : QString(); }
+    QString trackUri() const { return track() ? track()->uri : QString(); }
     QString artists() const { return track() ? track()->artistNames() : QString(); }
     QString albumName() const { return track() ? track()->album.name : QString(); }
     QUrl coverUrl() const { return track() ? track()->album.imageUrl : QUrl(); }
@@ -81,6 +83,10 @@ public:
     Q_INVOKABLE void seek(int positionMs);
     Q_INVOKABLE void setVolume(int percent);
     Q_INVOKABLE void transferTo(const QString &deviceId);
+    // Играть плейлист (contextUri = "spotify:playlist:…") с трека trackUri.
+    Q_INVOKABLE void playContext(const QString &contextUri, const QString &trackUri);
+    // Играть список треков с позиции index (для «Любимых треков»).
+    Q_INVOKABLE void playTracks(const QStringList &uris, int index);
 
 signals:
     void stateChanged();
@@ -98,6 +104,9 @@ private:
     void onLoginStateChanged();
     void maybeTransferToPreferred();
     QString preferredDeviceId() const;   // id «своего» устройства, если оно сейчас в списке
+    // На какое устройство отправить новую музыку: пусто = на активное; иначе «своё» или первое.
+    // false — устройств нет вообще (ошибка уже показана).
+    bool pickTargetDevice(QString *deviceId);
 
     SpotifyApi &m_api;
     SpotifyAuth &m_auth;

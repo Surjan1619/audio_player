@@ -72,7 +72,7 @@ QString LibrespotProcess::deviceName() const
 
 QString LibrespotProcess::cacheDir() const
 {
-    // ~/.cache/audio_player/librespot — здесь librespot хранит свои учётные данные и громкость.
+    // ~/.cache/audio_player/audio_player/librespot — здесь librespot хранит свои учётные данные и громкость.
     return QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
            + QStringLiteral("/librespot");
 }

@@ -41,6 +41,12 @@ qt_add_executable(audio_player
     src/player/LibrespotProcess.cpp
     src/player/SpotifyClientProcess.h
     src/player/SpotifyClientProcess.cpp
+    src/library/ListModels.h
+    src/library/ListModels.cpp
+    src/library/LibraryController.h
+    src/library/LibraryController.cpp
+    src/core/CachingNetworkFactory.h
+    src/core/CachingNetworkFactory.cpp
 )
 
 # QtKeychain — хранение токенов в системном keyring (gnome-keyring / KWallet).
@@ -58,12 +64,28 @@ endif()
 
 # QML-модуль: QML-файлы упаковываются прямо в бинарник (ресурсы Qt).
 # В C++ модуль загружается по имени: engine.loadFromModule("AudioPlayer", "Main")
+# Theme.qml — синглтон (pragma Singleton); CMake об этом нужно сказать отдельно.
+set_source_files_properties(qml/Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
 qt_add_qml_module(audio_player
     URI AudioPlayer
     VERSION 1.0
     QML_FILES
         qml/Main.qml
-        qml/NowPlayingCard.qml
+        qml/Theme.qml
+        qml/Icon.qml
+        qml/IconButton.qml
+        qml/SeekBar.qml
+        qml/CoverImage.qml
+        qml/Equalizer.qml
+        qml/Sidebar.qml
+        qml/PlayerBar.qml
+        qml/HomePage.qml
+        qml/LibraryPage.qml
+        qml/PlaylistPage.qml
+        qml/PlaceholderPage.qml
+        qml/StatusPage.qml
+        qml/LoginPage.qml
 )
 
 # src — чтобы писать #include "core/Settings.h".
@@ -73,6 +95,7 @@ target_include_directories(audio_player PRIVATE
     src
     src/spotify
     src/player
+    src/library
 )
 
 target_link_libraries(audio_player PRIVATE

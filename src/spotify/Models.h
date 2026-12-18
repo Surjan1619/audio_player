@@ -53,9 +53,28 @@ struct Playlist {
     QString name;
     QUrl imageUrl;
     int trackCount = 0;
+    QString ownerName;   // кто создал плейлист
 
     static Playlist fromJson(const QJsonObject &obj);
 };
+
+// «Страница» списка. Spotify отдаёт длинные списки частями (по 50–100 штук):
+// items — эта часть, next — полный адрес следующей части (пусто, если это последняя),
+// total — сколько всего элементов.
+template <typename T>
+struct Page {
+    QList<T> items;
+    QString next;
+    int total = 0;
+};
+
+// Ответ GET /me/playlists
+Page<Playlist> playlistPageFromJson(const QJsonObject &response);
+
+// Ответ GET /playlists/{id}/items (раньше /tracks) и GET /me/tracks.
+// Каждый элемент — обёртка {"added_at": …, "item"|"track": {сам трек}}.
+// Подкасты и удалённые треки (null) пропускаем.
+Page<Track> trackPageFromJson(const QJsonObject &response);
 
 // Устройство Spotify Connect: телефон, компьютер, колонка, librespot…
 struct Device {

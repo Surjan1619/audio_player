@@ -201,6 +201,42 @@ void PlayerController::play()
     m_api.play(this, [this](const ApiError &e) { onCommandFinished(e); });
 }
 
+bool PlayerController::pickTargetDevice(QString *deviceId)
+{
+    deviceId->clear();
+    if (m_state)
+        return true;   // есть активное устройство — играем там
+    if (m_devices.isEmpty()) {
+        setError(QStringLiteral("Нет устройств Spotify Connect: подождите, пока запустится "
+                                "Spotify в фоне, или откройте Spotify на телефоне."));
+        return false;
+    }
+    const QString preferred = preferredDeviceId();
+    *deviceId = preferred.isEmpty() ? m_devices.first().id : preferred;
+    return true;
+}
+
+void PlayerController::playContext(const QString &contextUri, const QString &trackUri)
+{
+    QString deviceId;
+    if (!pickTargetDevice(&deviceId))
+        return;
+    m_api.playContext(contextUri, trackUri, deviceId, this,
+                      [this](const ApiError &e) { onCommandFinished(e); });
+}
+
+void PlayerController::playTracks(const QStringList &uris, int index)
+{
+    QString deviceId;
+    if (uris.isEmpty() || !pickTargetDevice(&deviceId))
+        return;
+    // Spotify принимает за раз ограниченный список: берём окно вокруг выбранного трека.
+    constexpr int kWindow = 100;
+    const int start = qBound(0, index - kWindow / 2, qMax(0, int(uris.size()) - kWindow));
+    m_api.playUris(uris.mid(start, kWindow), index - start, deviceId, this,
+                   [this](const ApiError &e) { onCommandFinished(e); });
+}
+
 void PlayerController::pause()
 {
     if (m_state) {

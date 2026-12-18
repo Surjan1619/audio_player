@@ -69,6 +69,57 @@ void SpotifyApi::getDevices(QObject *context, Callback<QList<spotify::Device>> d
             });
 }
 
+// --- Библиотека ---
+
+namespace {
+// Разбор «страничного» ответа: общая обёртка для плейлистов и треков.
+template <typename T, typename Parser>
+SpotifyApi::RawCallback pageParser(SpotifyApi::Callback<spotify::Page<T>> done, Parser parse)
+{
+    return [done = std::move(done), parse](const QByteArray &body, const ApiError &error) {
+        done(error.isError() ? spotify::Page<T>{} : parse(jsonObject(body)), error);
+    };
+}
+}
+
+void SpotifyApi::getMyPlaylists(const QString &nextUrl, QObject *context,
+                                Callback<spotify::Page<spotify::Playlist>> done)
+{
+    request("GET", nextUrl.isEmpty() ? QStringLiteral("/me/playlists?limit=50") : nextUrl, {},
+            context, pageParser<spotify::Playlist>(std::move(done), spotify::playlistPageFromJson));
+}
+
+void SpotifyApi::getPlaylistTracks(const QString &playlistId, const QString &nextUrl,
+                                   QObject *context, Callback<spotify::Page<spotify::Track>> done)
+{
+    if (!nextUrl.isEmpty()) {
+        request("GET", nextUrl, {}, context,
+                pageParser<spotify::Track>(std::move(done), spotify::trackPageFromJson));
+        return;
+    }
+    // Новый адрес — /items. Если сервер ответит 404, пробуем старый /tracks.
+    const QString id = QString::fromLatin1(QUrl::toPercentEncoding(playlistId));
+    QPointer<QObject> ctx(context);
+    request("GET", "/playlists/" + id + "/items?limit=100", {}, context,
+            [this, id, ctx, done](const QByteArray &body, const ApiError &error) {
+                if (error.httpStatus == 404 && ctx) {
+                    request("GET", "/playlists/" + id + "/tracks?limit=100", {}, ctx,
+                            pageParser<spotify::Track>(done, spotify::trackPageFromJson));
+                    return;
+                }
+                done(error.isError() ? spotify::Page<spotify::Track>{}
+                                     : spotify::trackPageFromJson(jsonObject(body)),
+                     error);
+            });
+}
+
+void SpotifyApi::getSavedTracks(const QString &nextUrl, QObject *context,
+                                Callback<spotify::Page<spotify::Track>> done)
+{
+    request("GET", nextUrl.isEmpty() ? QStringLiteral("/me/tracks?limit=50") : nextUrl, {},
+            context, pageParser<spotify::Track>(std::move(done), spotify::trackPageFromJson));
+}
+
 // --- Команды воспроизведения ---
 // Все устроены одинаково: запрос без полезного ответа, в callback отдаём только ошибку.
 
@@ -82,6 +133,36 @@ SpotifyApi::RawCallback onlyError(SpotifyApi::DoneCallback done)
 void SpotifyApi::play(QObject *context, DoneCallback done)
 {
     request("PUT", "/me/player/play", {}, context, onlyError(std::move(done)));
+}
+
+namespace {
+QString playPath(const QString &deviceId)
+{
+    return deviceId.isEmpty()
+               ? QStringLiteral("/me/player/play")
+               : "/me/player/play?device_id=" + QString::fromLatin1(QUrl::toPercentEncoding(deviceId));
+}
+}
+
+void SpotifyApi::playContext(const QString &contextUri, const QString &offsetUri,
+                             const QString &deviceId, QObject *context, DoneCallback done)
+{
+    // Тело: {"context_uri": "spotify:playlist:…", "offset": {"uri": "spotify:track:…"}}
+    QJsonObject body{ { "context_uri", contextUri } };
+    if (!offsetUri.isEmpty())
+        body.insert("offset", QJsonObject{ { "uri", offsetUri } });
+    request("PUT", playPath(deviceId), QJsonDocument(body).toJson(QJsonDocument::Compact), context,
+            onlyError(std::move(done)));
+}
+
+void SpotifyApi::playUris(const QStringList &uris, int offset, const QString &deviceId,
+                          QObject *context, DoneCallback done)
+{
+    // Тело: {"uris": ["spotify:track:…", …], "offset": {"position": 3}}
+    const QJsonObject body{ { "uris", QJsonArray::fromStringList(uris) },
+                            { "offset", QJsonObject{ { "position", offset } } } };
+    request("PUT", playPath(deviceId), QJsonDocument(body).toJson(QJsonDocument::Compact), context,
+            onlyError(std::move(done)));
 }
 
 void SpotifyApi::pause(QObject *context, DoneCallback done)
@@ -132,7 +213,9 @@ void SpotifyApi::request(const QByteArray &verb, const QString &path, const QByt
 void SpotifyApi::send(const QByteArray &verb, const QString &path, const QByteArray &body,
                       QPointer<QObject> context, RawCallback done, int attempt)
 {
-    QNetworkRequest req(QUrl(kBaseUrl + path));
+    // page.next приходит полным адресом; всё остальное — путь относительно kBaseUrl.
+    // Полный адрес принимаем только от api.spotify.com, чтобы токен не ушёл на чужой сервер.
+    QNetworkRequest req(QUrl(path.startsWith(kBaseUrl + '/') ? path : kBaseUrl + path));
     req.setRawHeader("Authorization", "Bearer " + m_auth.accessToken().toUtf8());
     if (!body.isEmpty())
         req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
