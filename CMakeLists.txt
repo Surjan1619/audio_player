@@ -16,7 +16,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 #   Widgets — QApplication и QSystemTrayIcon (трей)
 #   Qml/Quick — движок QML для красивого UI с анимациями
 #   Network — HTTP-запросы к Spotify; NetworkAuth — OAuth 2.0 + PKCE (пакет qt6-networkauth-dev)
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Qml Quick Network NetworkAuth)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Widgets Qml Quick Network NetworkAuth DBus)
 
 # Включает moc/rcc автоматически и выставляет разумные политики Qt
 qt_standard_project_setup(REQUIRES 6.8)
@@ -53,6 +53,8 @@ qt_add_executable(audio_player
     src/core/UnixSignals.cpp
     src/platform/TopBarController.h
     src/platform/TopBarController.cpp
+    src/platform/MprisService.h
+    src/platform/MprisService.cpp
 )
 
 # QtKeychain — хранение токенов в системном keyring (gnome-keyring / KWallet).
@@ -107,7 +109,7 @@ target_include_directories(audio_player PRIVATE
 )
 
 target_link_libraries(audio_player PRIVATE
-    Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::Network Qt6::NetworkAuth
+    Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::Network Qt6::NetworkAuth Qt6::DBus
 )
 
 # Побольше предупреждений компилятора — они ловят ошибки раньше, чем запуск

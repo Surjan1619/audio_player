@@ -16,6 +16,7 @@
 #include "library/LibraryController.h"
 #include "player/LibrespotProcess.h"
 #include "player/PlayerController.h"
+#include "platform/MprisService.h"
 #include "platform/TopBarController.h"
 #include "player/SpotifyClientProcess.h"
 #include "spotify/SpotifyApi.h"
@@ -250,6 +251,15 @@ int main(int argc, char *argv[])
     });
     // Повторный запуск программы поднимает уже открытое окно.
     QObject::connect(&singleInstance, &SingleInstance::activationRequested, window, showWindow);
+
+    // MPRIS: плеер в меню GNOME и медиаклавиши (когда официальный Spotify не делает этого сам).
+    // В тестовых копиях (--screenshot) не регистрируемся, чтобы не мешать основной.
+    std::unique_ptr<MprisService> mpris;
+    if (!parser.isSet(screenshotOption)) {
+        mpris = std::make_unique<MprisService>(player);
+        QObject::connect(mpris.get(), &MprisService::raiseRequested, window, showWindow);
+        QObject::connect(mpris.get(), &MprisService::quitRequested, &app, &QApplication::quit);
+    }
     QObject::connect(&tray, &TrayIcon::quitRequested, &app, &QApplication::quit);
     // Галочка «Панель вверху экрана» в трее ↔ настройка topBar.enabled.
     tray.setTopBarChecked(topBar.isEnabled());
