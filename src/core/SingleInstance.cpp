@@ -7,7 +7,6 @@
 
 namespace {
 constexpr int kConnectTimeoutMs = 500;
-const QByteArray kShowCommand = QByteArrayLiteral("show\n");
 }
 
 SingleInstance::SingleInstance(QObject *parent)
@@ -17,8 +16,9 @@ SingleInstance::SingleInstance(QObject *parent)
         while (QLocalSocket *socket = m_server.nextPendingConnection()) {
             // Read the command once it arrives, then close the connection.
             connect(socket, &QLocalSocket::readyRead, socket, [this, socket] {
-                if (socket->readAll().startsWith(kShowCommand.trimmed()))
-                    emit activationRequested();
+                const QByteArray command = socket->readAll().trimmed();
+                if (!command.isEmpty())
+                    emit commandReceived(command);
                 socket->disconnectFromServer();
             });
             connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
@@ -36,20 +36,25 @@ QString SingleInstance::serverName()
     return QStringLiteral("surplay-%1-%2").arg(getuid()).arg(display);
 }
 
-bool SingleInstance::claim()
+bool SingleInstance::send(const QByteArray &command)
 {
-    const QString name = serverName();
-
-    // 1) Is someone already listening? Then ask it to show its window.
-    QLocalSocket probe;
-    probe.connectToServer(name);
-    if (probe.waitForConnected(kConnectTimeoutMs)) {
-        probe.write(kShowCommand);
-        probe.waitForBytesWritten(kConnectTimeoutMs);
-        probe.disconnectFromServer();
+    QLocalSocket socket;
+    socket.connectToServer(serverName());
+    if (!socket.waitForConnected(kConnectTimeoutMs))
         return false;
-    }
+    socket.write(command + '\n');
+    socket.waitForBytesWritten(kConnectTimeoutMs);
+    socket.disconnectFromServer();
+    return true;
+}
 
+bool SingleInstance::claim(const QByteArray &command)
+{
+    // 1) Is someone already listening? Then give it the command.
+    if (send(command))
+        return false;
+
+    const QString name = serverName();
     // 2) Nobody is listening. The socket file may be left over from a program that crashed; remove it,
     //    otherwise listen() cannot create a new one.
     QLocalServer::removeServer(name);

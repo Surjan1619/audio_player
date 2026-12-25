@@ -1,5 +1,9 @@
 # TODO: a Spotify player in C++/Qt 6
 
+> **Stage 11 changed the direction:** only the floating island is left. The main window, QML, search, library,
+> librespot and the background Spotify were removed. Stages 1–5 below mention them as history;
+> the code is in git (last version with the main window: `f27adc5`).
+
 We go from top to bottom. Each item is a small step that can be done in an evening.
 After every stage the program must build and run.
 
@@ -103,87 +107,28 @@ Legend: `[ ]` not done, `[x]` done, 📖 what to read/understand before the step
   - [ ] Debugging: `SURPLAY_DEBUG=1 ./build/surplay` gives the full librespot log
 - [ ] 📖 Limitations: Premium, DRM, ToS: the "Audio" section in ARCHITECTURE.md
 
-## Stage 6. Main window (QML) ✅
+## Stage 6. Main window (removed in stage 11)
 
-- [x] Theme: `Theme.qml` (singleton): colours, fonts, spacing, animation durations in one place
-- [x] Layout: sidebar (Home / Search / Library) + content (`StackView`) + bottom player bar
-- [x] Exposing C++ objects to QML (`QML_ELEMENT`): `PlayerController`, `SpotifyAuth`, `LibraryController`
-- [x] Player bar: cover, title, artist, progress slider, volume, buttons, device list
-- [x] Loading covers with a disk cache (`QNetworkDiskCache`, `CachingNetworkFactory`)
-- [x] "Library" screen: playlists as a grid of cards (`QAbstractListModel` → `GridView`), ▶ on a card
-- [x] Playlist and "Liked Songs" screen: header with the cover, tracks, double-click to play,
-      the current track is marked with an "equalizer"
-- [x] Login screen with an animated background, "Home" with a "Now playing" card, "Status"
-- [x] Vector icons (`Icon.qml`), rounded covers (`MultiEffect`), page change animations
-- [x] Tests for parsing playlist and track pages (the new API's `item` field and the old `track`)
-- [ ] **Check by hand:** double-click a track → it plays; ▶ on a card; changing the device in the player bar
-- [x] Header colour from the real cover (`CoverColor`, test `test_cover_color`)
-- [ ] Custom window frame (frameless): optional, later
-- [x] "Search" is ready (stage 9)
+## Stage 7. Island + tray
 
-## Stage 7. Top bar + tray
+- [x] Tray: track in the tooltip, ⏮ / ⏯ / ⏭, log in / log out, "Show island"
+- [x] MPRIS: the GNOME clock menu and media keys; steps aside for the official Spotify
+- [x] A single program instance; launching again brings the island into view
+- [x] The island: capsule, "Now playing" notification, mini player on hover, device list, volume
+- [x] Opens only when the cursor is on the capsule, after 150 ms
+- [x] Dragging, sticking to the top edge, hiding into a thin line; the place is remembered
+- [x] GNOME: runs through XWayland so the island can be placed
+- [ ] KDE / Sway / Hyprland: `LayerShellQt`
+- [x] Hotkeys: `surplay --toggle`, `--play-pause`, `--next`, `--previous`, `--like` for GNOME custom shortcuts
+- [ ] Moving the island to another monitor
 
-- [x] Tray: track title in the tooltip, ⏮ / ⏯ / ⏭ items in the menu (hidden when nothing is playing)
-- [ ] Clicking the icon shows/hides the main window
-- [x] **MPRIS** (`MprisService`, D-Bus `org.mpris.MediaPlayer2.surplay`): the player in the GNOME clock menu,
-      media keys, shuffle/repeat. If the official Spotify's MPRIS is running, ours steps aside
-      (otherwise the menu would show two identical players)
-- [x] A single program instance (`SingleInstance`, `QLocalServer`): launching again raises the window
-- [x] Ctrl+C / SIGTERM: graceful exit (`UnixSignals`), our background Spotify is closed
-- [x] ▶ pressed while the background Spotify is starting waits for the device and fires by itself (up to 30 s)
-- [x] Keyboard shortcuts in the window: Space, Ctrl+←/→, Shift+←/→ (±10 s), Ctrl+↑/↓, Ctrl+S, Ctrl+R, Ctrl+F
-- [x] The "island" bar `TopBar.qml` at the top centre of the screen: collapsed, a capsule with a spinning cover,
-      a scrolling title and an "equalizer"; on hover it springs open into a mini player
-      (cover, progress, ⏮ ▶ ⏭); on a track change it "twitches" and flashes a glow
-- [x] Clicking the cover in the expanded bar opens the main window
-- [x] Bar: 🔀 and 🔁, volume (slider and mouse wheel right on the capsule), the device and a device list
-      with switching, right button: pause, middle button: next track
-- [x] Bar: on a track change it expands by itself for 3 s, a "Now playing" notification
-- [x] Bar, effects: a spinning coloured ring, sparks and a highlight on a track change, a blurred cover
-      as the background, a "visualizer", a "ripple" from buttons, springy resizing
-- [x] Window mask: the transparent edges of the bar do not catch clicks (`TopBarController::setMask`)
-- [x] Tray item "Top bar" (check mark, remembered in `topbar/enabled`)
-- [ ] **Check by hand:** hover/expand, the buttons in the bar, clicks "through" the transparent edges
-- [ ] Positioning (see ARCHITECTURE.md → "Wayland and the top bar"):
-  - [ ] KDE / Sway / Hyprland: `LayerShellQt` (the wlr-layer-shell protocol), a real panel with reserved space
-  - [x] GNOME: the program switches to XWayland by itself (`QT_QPA_PLATFORM=xcb`); the bar is
-        a window with `BypassWindowManagerHint` below the GNOME system bar (verified: +680+38, override-redirect)
-  - [ ] (later, optional) a small GNOME Shell extension that talks to the player over D-Bus
-- [ ] A hotkey to show/hide the bar (GNOME "Custom Shortcuts" → `surplay --toggle-bar`; single-instance already exists, the command just has to be passed on)
-
-## Stage 8. Animations and themes
-
-- [ ] Transitions between screens (`StackView` with custom `pushEnter/popExit`)
-- [x] Smooth cover change (`CrossfadeCover`: two images, the new one fades in once loaded)
-- [x] Scrolling text for long titles in the TopBar
-- [x] Hover/press effects on buttons (`Behavior on scale`, `ColorAnimation`)
-- [x] Background colour from the cover (`CoverColor`): playlist header, "Now playing", bar glow
-- [ ] Showing/hiding the TopBar (sliding in from the top, `NumberAnimation on y`)
-- [ ] Light/dark theme, a switch in the settings
-- [x] A minimized window is hidden (otherwise XWayland kept rendering frames into it); when switching to
-      another workspace it is not (GNOME marks such a window as minimized too)
-- [x] The bar stuttered while the main window was covered/minimized: XWayland gave the invisible window 1 frame/s,
-      and Qt with vsync waited for it and blocked the whole GUI thread → vsync is disabled on XWayland
-- [x] Stutter detector `--debug-frames`: long frames (measured on the render thread) and a busy GUI thread
-
-## Stage 9. Search and queue (search ✅)
-
-- [x] `GET /v1/search?type=track,album,artist,playlist`, debounce 350 ms, limit 10 (Spotify allows no more for dev apps)
-- [x] Search screen: recent queries, tracks (5 + "Show all"), strips of artists / albums / playlists
-- [x] Album page (`GET /albums/{id}/tracks`), opened from search
-- [x] 🔀 shuffle and 🔁 repeat buttons (off → playlist → track) in the player bar
-- [ ] Artist page (currently clicking an artist plays their top tracks)
-- [ ] WebP covers (Spotify playlist mosaics): `sudo apt install qt6-image-formats-plugins`
-- [ ] Quick search from the TopBar ("+" button → field → results)
-- [ ] Track actions: "Play now", "Add to queue" (`POST /v1/me/player/queue`), "Add to playlist" (`POST /v1/playlists/{id}/items`)
-- [ ] Queue view (`GET /v1/me/player/queue`)
-- [ ] A notification (`QSystemTrayIcon::showMessage`) "Added to queue"
+## Stages 8–9. Animations, search and queue (removed in stage 11)
 
 ## Stage 10. Packaging and polish
 
 - [ ] An icon in several sizes + a `.desktop` file
 - [x] `cmake --install` (`GNUInstallDirs`): `~/.local/bin/surplay`, starts with `surplay` in a terminal
-- [ ] Autostart (`~/.config/autostart/surplay.desktop`) as an option in the settings
+- [x] Autostart (`~/.config/autostart/surplay.desktop`): "Start at login" in the tray menu
 - [ ] Logs to a file (`qInstallMessageHandler`)
 - [ ] Package: AppImage (`linuxdeploy` + the qt plugin) or Flatpak
 - [ ] CI on GitHub Actions: build + tests
@@ -191,7 +136,25 @@ Legend: `[ ]` not done, `[x]` done, 📖 what to read/understand before the step
 
 ---
 
+## Stage 11. Only the island, as light as possible
+
+- [x] Measure: PSS was 104–123 MB, mostly the QML engine and the GPU driver
+- [x] The island rewritten with QWidget + QPainter: about 32 MB logged in
+- [x] Main window, search, library, librespot and starting Spotify removed
+- [x] One request per poll, polling depends on what is visible, no profile request
+- [x] Login from the island and the tray; no network at startup no longer logs out
+- [x] The login port is open only during the login (it used to be a random port, open all the time)
+- [x] Release build by default
+- [x] Tests: `test_island`, `test_session` (a fake Spotify)
+
+## Stage 12. A beautiful island again
+
+- [x] Effects back, without QML: spring, running lights, breathing glow, vinyl, sparks, highlight, blurred
+      background, visualizer, scrolling titles, ripples
+- [x] New: progress around the edge, time bubble over the progress bar, icons that turn into each other
+- [x] Like, queue, sleep timer, open in Spotify, copy the link, mute, remaining time, seeking with the wheel
+- [x] Calm animations and "Start at login" in the tray menu
+- [x] Clicks go through the glow
+
 ## Ideas for later
-- Lyrics (a third-party API), a visualizer (only with librespot: PCM can be taken from it through the pipe backend)
-- A mini mode for the main window
-- Local files (`QMediaPlayer`) as a second music source
+- Lyrics (needs a third-party service)

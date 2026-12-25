@@ -1,23 +1,37 @@
 #include "TopBarController.h"
 
 #include <QGuiApplication>
-#include <xcb/xcb.h>
-
-#include <QGuiApplication>
-#include <QRegion>
-#include <QScreen>
 #include <QSettings>
-#include <QWindow>
 
 namespace {
 constexpr auto kEnabledKey = "topbar/enabled";
-constexpr int kTopGap = 6;   // gap below the GNOME system bar, px
+constexpr auto kCenterXKey = "topbar/centerX";
+constexpr auto kOffsetYKey = "topbar/offsetY";
+constexpr auto kHiddenKey = "topbar/hidden";
+constexpr int kTopGap = 6;             // gap below the GNOME system bar, px
+constexpr int kMinVisibleHeight = 50;  // how much must stay above the bottom edge
+constexpr int kSnapToTop = 24;         // released closer than this to the top: stick to the top edge
+constexpr int kHideBeyondTop = 10;     // released this far above the top edge: hide
+constexpr int kMaxAboveTop = 40;       // while dragging, it may go this far above the top edge
 }
 
 TopBarController::TopBarController(QObject *parent)
     : QObject(parent)
-    , m_enabled(QSettings().value(kEnabledKey, true).toBool())
 {
+    const QSettings settings;
+    m_enabled = settings.value(kEnabledKey, true).toBool();
+    m_hidden = settings.value(kHiddenKey, false).toBool();
+    m_centerShare = qBound(0.0, settings.value(kCenterXKey, 0.5).toDouble(), 1.0);
+    m_offsetY = qMax(kTopGap, settings.value(kOffsetYKey, kTopGap).toInt());
+}
+
+void TopBarController::setHidden(bool hidden)
+{
+    if (m_hidden == hidden)
+        return;
+    m_hidden = hidden;
+    QSettings().setValue(kHiddenKey, hidden);
+    emit hiddenChanged();
 }
 
 void TopBarController::setEnabled(bool enabled)
@@ -29,9 +43,62 @@ void TopBarController::setEnabled(bool enabled)
     emit enabledChanged();
 }
 
-bool TopBarController::canPlaceWindows() const
+int TopBarController::centerX(int width, const QRect &area) const
 {
-    return QGuiApplication::platformName() == QLatin1String("xcb");
+    const int wanted = m_dragging ? m_dragPos.x() : area.x() + qRound(m_centerShare * area.width());
+    const int half = (width + 1) / 2;
+    const int min = area.x() + half;
+    return qBound(min, wanted, qMax(min, area.x() + area.width() - half));
+}
+
+int TopBarController::top(const QRect &area) const
+{
+    if (m_dragging)
+        return m_dragPos.y();
+    // Hidden: always at the top edge, wherever it was before.
+    const int offset = m_hidden ? kTopGap : m_offsetY;
+    return area.y() + qMin(offset, qMax(kTopGap, area.height() - kMinVisibleHeight));
+}
+
+void TopBarController::beginDrag(QPoint cursor, QPoint islandTopCenter)
+{
+    m_grabOffset = islandTopCenter - cursor;
+    m_dragPos = islandTopCenter;
+    m_dragging = true;
+}
+
+void TopBarController::dragTo(QPoint cursor, const QRect &area)
+{
+    if (!m_dragging)
+        return;
+    const QPoint wanted = cursor + m_grabOffset;
+    const int minY = area.y() - kMaxAboveTop;
+    m_dragPos = { qBound(area.left(), wanted.x(), area.right()),
+                  qBound(minY, wanted.y(), qMax(minY, area.y() + area.height() - kMinVisibleHeight)) };
+}
+
+void TopBarController::endDrag(const QRect &area)
+{
+    if (!m_dragging)
+        return;
+    m_dragging = false;
+
+    if (area.width() > 0)
+        m_centerShare = qBound(0.0, double(m_dragPos.x() - area.x()) / area.width(), 1.0);
+    const int offset = m_dragPos.y() - area.y();
+    m_offsetY = offset < kTopGap + kSnapToTop ? kTopGap : offset;
+
+    QSettings settings;
+    settings.setValue(kCenterXKey, m_centerShare);
+    settings.setValue(kOffsetYKey, m_offsetY);
+    setHidden(offset < -kHideBeyondTop);   // thrown up past the top edge
+}
+
+bool TopBarController::canPlaceWindows()
+{
+    // "offscreen" is the platform the tests run on.
+    const QString platform = QGuiApplication::platformName();
+    return platform == QLatin1String("xcb") || platform == QLatin1String("offscreen");
 }
 
 bool TopBarController::shouldUseXWayland()
@@ -41,82 +108,6 @@ bool TopBarController::shouldUseXWayland()
         return false;
     if (qgetenv("XDG_SESSION_TYPE") != "wayland" || qEnvironmentVariableIsEmpty("DISPLAY"))
         return false;   // not Wayland, or XWayland is unavailable
-    if (!qgetenv("XDG_CURRENT_DESKTOP").contains("GNOME"))
-        return false;   // KDE/Sway etc.: layer-shell will be used there later (see TODO, stage 7)
-    // The bar is disabled: XWayland is not needed, run on native Wayland.
-    // QApplication does not exist yet, so the settings file name is given explicitly.
-    return QSettings(QStringLiteral("surplay"), QStringLiteral("surplay"))
-        .value(kEnabledKey, true)
-        .toBool();
-}
-
-void TopBarController::attach(QWindow *window)
-{
-    if (!window || m_window == window)
-        return;
-    m_window = window;
-    place();
-    // The window's screen or its size changed (monitor plugged in, scale changed): reposition.
-    connect(window, &QWindow::screenChanged, this, [this](QScreen *screen) {
-        place();
-        if (screen)
-            connect(screen, &QScreen::availableGeometryChanged, this, &TopBarController::place,
-                    Qt::UniqueConnection);
-    });
-    if (QScreen *screen = window->screen())
-        connect(screen, &QScreen::availableGeometryChanged, this, &TopBarController::place,
-                Qt::UniqueConnection);
-    connect(window, &QWindow::widthChanged, this, &TopBarController::place);
-    connect(window, &QWindow::visibleChanged, this, &TopBarController::place);
-}
-
-void TopBarController::place()
-{
-    if (!m_window || !m_window->screen())
-        return;
-    // availableGeometry is the screen without system bars; its top is right below the GNOME bar.
-    const QRect area = m_window->screen()->availableGeometry();
-    m_window->setPosition(area.x() + (area.width() - m_window->width()) / 2, area.y() + kTopGap);
-}
-
-void TopBarController::setMask(const QRect &rect)
-{
-    if (!m_window)
-        return;
-    m_window->setMask(rect.isEmpty() ? QRegion() : QRegion(rect));
-}
-
-namespace {
-// Read a numeric (CARDINAL) property of an X11 window. -1: no such property.
-long readCardinal(xcb_connection_t *c, xcb_window_t window, const char *name)
-{
-    const xcb_intern_atom_cookie_t ac = xcb_intern_atom(c, true, uint16_t(qstrlen(name)), name);
-    xcb_intern_atom_reply_t *atom = xcb_intern_atom_reply(c, ac, nullptr);
-    if (!atom)
-        return -1;
-    const xcb_atom_t id = atom->atom;
-    free(atom);
-    if (id == XCB_ATOM_NONE)
-        return -1;
-    const xcb_get_property_cookie_t pc = xcb_get_property(c, false, window, id, XCB_ATOM_CARDINAL, 0, 1);
-    xcb_get_property_reply_t *reply = xcb_get_property_reply(c, pc, nullptr);
-    long value = -1;
-    if (reply && xcb_get_property_value_length(reply) >= 4)
-        value = *static_cast<const uint32_t *>(xcb_get_property_value(reply));
-    free(reply);
-    return value;
-}
-}
-
-bool TopBarController::isOnCurrentWorkspace(QWindow *window) const
-{
-    auto *x11 = qApp->nativeInterface<QNativeInterface::QX11Application>();
-    if (!window || !x11)
-        return true;
-    xcb_connection_t *c = x11->connection();
-    const xcb_screen_t *screen = xcb_setup_roots_iterator(xcb_get_setup(c)).data;
-    const long current = readCardinal(c, screen->root, "_NET_CURRENT_DESKTOP");
-    const long own = readCardinal(c, xcb_window_t(window->winId()), "_NET_WM_DESKTOP");
-    // 0xFFFFFFFF means the window is "on all workspaces"; no data: assume the current one.
-    return current < 0 || own < 0 || own == 0xFFFFFFFFL || own == current;
+    // KDE/Sway etc.: layer-shell could be used there later (see TODO.md).
+    return qgetenv("XDG_CURRENT_DESKTOP").contains("GNOME");
 }

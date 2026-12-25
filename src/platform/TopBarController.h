@@ -1,63 +1,61 @@
 #pragma once
 
 #include <QObject>
-#include <QPointer>
+#include <QPoint>
 #include <QRect>
-#include <QtQml/qqmlregistration.h>
 
-#include <QWindow>   // the full type is needed: QWindow* is a parameter of a Q_INVOKABLE method
-
-// Helper for the "island" bar at the top centre of the screen (TopBar.qml).
+// Where the island is on the screen. It does no drawing and does not touch the window:
+// Island asks "where should I be?" and moves itself. All positions are screen coordinates.
 //
-// What QML cannot do by itself but this class can:
-//   • place the window exactly at the top centre, below the GNOME system bar
-//     (we take the "available" screen area, without the GNOME bar, and its top edge);
-//   • set the window mask: the bar window is larger than the visible capsule (room for expanding and shadow),
-//     and the transparent edges must not catch clicks; the mask tells the system
-//     which part of the window "exists" for the mouse;
-//   • remember whether the bar is enabled (QSettings, key topbar/enabled).
+//   • By default: the top centre of the available area (the screen without the GNOME bar).
+//   • Moving: Island calls beginDrag() / dragTo() / endDrag() with the cursor position.
+//   • The place is saved as a share of the screen width (topbar/centerX, 0..1: the centre of
+//     the island) and pixels from the top (topbar/offsetY), so it survives a restart and a
+//     resolution change. Released near the top edge, the island "sticks" to it.
+//   • Released ABOVE the top edge (thrown upwards): it hides (topbar/hidden) into a thin line.
+//     Hovering the line shows the island, dragging the line down brings it back for good.
 //
-// Wayland and GNOME: on Wayland a program cannot choose its window position, and GNOME does not
-// support the panel protocol (wlr-layer-shell). So in a GNOME session main.cpp runs
-// the program through XWayland (QT_QPA_PLATFORM=xcb), where positioning and "always on top" work.
+// On Wayland a program cannot choose its window position, and GNOME does not support the panel
+// protocol (wlr-layer-shell). So in a GNOME session main.cpp runs the program through XWayland
+// (QT_QPA_PLATFORM=xcb), where positioning and "always on top" work.
 class TopBarController : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_UNCREATABLE("Created in main.cpp")
-
-    Q_PROPERTY(bool enabled READ isEnabled WRITE setEnabled NOTIFY enabledChanged)
-    // true: the window can be placed anywhere (X11/XWayland); on pure Wayland it cannot.
-    Q_PROPERTY(bool canPlaceWindows READ canPlaceWindows CONSTANT)
 
 public:
     explicit TopBarController(QObject *parent = nullptr);
 
     bool isEnabled() const { return m_enabled; }
     void setEnabled(bool enabled);
-    bool canPlaceWindows() const;
+    bool isHidden() const { return m_hidden; }
+    void setHidden(bool hidden);
+    bool isDragging() const { return m_dragging; }
 
-    // QML calls this once, when the bar window is created; after that we keep it
-    // at the top centre ourselves (also when the screen/resolution changes).
-    Q_INVOKABLE void attach(QWindow *window);
-    // Mask in window coordinates. An empty rectangle removes the mask.
-    Q_INVOKABLE void setMask(const QRect &rect);
+    // Centre X of something `width` wide, so that all of it stays inside the area.
+    int centerX(int width, const QRect &area) const;
+    int top(const QRect &area) const;
 
-    // Did the user minimize the window, or did GNOME "minimize" it because the workspace changed?
-    // In X11 both look the same (Iconic state), so we compare the window's workspace
-    // (_NET_WM_DESKTOP) with the current one (_NET_CURRENT_DESKTOP). Not X11: true.
-    Q_INVOKABLE bool isOnCurrentWorkspace(QWindow *window) const;
+    // islandTopCenter is where the island is now; it follows the cursor from there.
+    void beginDrag(QPoint cursor, QPoint islandTopCenter);
+    void dragTo(QPoint cursor, const QRect &area);
+    void endDrag(const QRect &area);
 
-    // Whether the program should run through XWayland so the bar lands in place.
+    // true: the window can be placed anywhere (X11/XWayland); on pure Wayland it cannot.
+    static bool canPlaceWindows();
+    // Whether the program should run through XWayland so the island lands in place.
     // Called in main.cpp BEFORE QApplication is created (that is where the Qt platform is chosen).
     static bool shouldUseXWayland();
 
 signals:
     void enabledChanged();
+    void hiddenChanged();
 
 private:
-    void place();
-
-    QPointer<QWindow> m_window;
     bool m_enabled = true;
+    bool m_hidden = false;
+    bool m_dragging = false;
+    double m_centerShare = 0.5;
+    int m_offsetY = 0;
+    QPoint m_grabOffset;   // from the cursor to the island's top centre while dragging
+    QPoint m_dragPos;      // the island's top centre while dragging
 };

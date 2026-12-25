@@ -5,42 +5,31 @@
 namespace spotify {
 
 namespace {
-// In Spotify responses images are an array [{url, width, height}, …]; the first is the largest.
-QUrl firstImage(const QJsonObject &obj)
+// In Spotify responses images are an array [{url, width, height}, …] from large (640) to small (64).
+// The island shows the cover at about 104 points, so the 640 px one would only waste memory.
+constexpr int kMinCoverPx = 200;
+
+QUrl coverFrom(const QJsonObject &album)
 {
-    const QJsonArray images = obj.value("images").toArray();
-    if (images.isEmpty())
-        return {};
-    return QUrl(images.first().toObject().value("url").toString());
+    QUrl best;
+    for (const QJsonValue &v : album.value("images").toArray()) {
+        const QJsonObject image = v.toObject();
+        // The first one always fits; a smaller one replaces it while it is still large enough.
+        if (best.isEmpty() || image.value("width").toInt() >= kMinCoverPx)
+            best = QUrl(image.value("url").toString());
+    }
+    return best;
 }
 }
 
 Artist Artist::fromJson(const QJsonObject &obj)
 {
-    return { obj.value("id").toString(), obj.value("name").toString(),
-             obj.value("uri").toString(), firstImage(obj) };
+    return { obj.value("id").toString(), obj.value("name").toString() };
 }
 
 Album Album::fromJson(const QJsonObject &obj)
 {
-    Album a;
-    a.id = obj.value("id").toString();
-    a.name = obj.value("name").toString();
-    a.imageUrl = firstImage(obj);
-    a.uri = obj.value("uri").toString();
-    a.releaseDate = obj.value("release_date").toString();
-    a.totalTracks = obj.value("total_tracks").toInt();
-    for (const QJsonValue &artist : obj.value("artists").toArray())
-        a.artists.append(Artist::fromJson(artist.toObject()));
-    return a;
-}
-
-QString Album::artistNames() const
-{
-    QStringList names;
-    for (const Artist &a : artists)
-        names.append(a.name);
-    return names.join(QStringLiteral(", "));
+    return { obj.value("id").toString(), obj.value("name").toString(), coverFrom(obj) };
 }
 
 Track Track::fromJson(const QJsonObject &obj)
@@ -64,89 +53,15 @@ QString Track::artistNames() const
     return names.join(QStringLiteral(", "));
 }
 
-Playlist Playlist::fromJson(const QJsonObject &obj)
+QList<Track> queueFromJson(const QJsonObject &response)
 {
-    Playlist p;
-    p.id = obj.value("id").toString();
-    p.uri = obj.value("uri").toString();
-    p.name = obj.value("name").toString();
-    p.imageUrl = firstImage(obj);
-    // Track count: the field used to be called "tracks", newer responses use "items".
-    // Read both so we do not break when the API changes.
-    const QJsonObject counter = obj.contains("items") ? obj.value("items").toObject()
-                                                      : obj.value("tracks").toObject();
-    p.trackCount = counter.value("total").toInt();
-    p.ownerName = obj.value("owner").toObject().value("display_name").toString();
-    return p;
-}
-
-Page<Playlist> playlistPageFromJson(const QJsonObject &response)
-{
-    Page<Playlist> page;
-    page.next = response.value("next").toString();   // null → empty string
-    page.total = response.value("total").toInt();
-    for (const QJsonValue &v : response.value("items").toArray()) {
-        if (v.isObject())   // can be null if the playlist is unavailable
-            page.items.append(Playlist::fromJson(v.toObject()));
+    QList<Track> tracks;
+    for (const QJsonValue &v : response.value("queue").toArray()) {
+        const QJsonObject obj = v.toObject();
+        if (obj.value("type").toString(QStringLiteral("track")) == QLatin1String("track") && !obj.isEmpty())
+            tracks.append(Track::fromJson(obj));
     }
-    return page;
-}
-
-Page<Track> trackPageFromJson(const QJsonObject &response)
-{
-    Page<Track> page;
-    page.next = response.value("next").toString();
-    page.total = response.value("total").toInt();
-    for (const QJsonValue &v : response.value("items").toArray()) {
-        const QJsonObject wrapper = v.toObject();
-        // In 2026 Spotify renamed the "track" field to "item"; read both.
-        const QJsonValue inner = wrapper.contains("item") ? wrapper.value("item")
-                                                          : wrapper.value("track");
-        if (!inner.isObject())
-            continue;   // null: the track was removed from Spotify
-        const QJsonObject obj = inner.toObject();
-        const QString type = obj.value("type").toString();
-        if (!type.isEmpty() && type != QLatin1String("track"))
-            continue;   // a podcast episode: not shown yet
-        page.items.append(Track::fromJson(obj));
-    }
-    return page;
-}
-
-Page<Track> albumTrackPageFromJson(const QJsonObject &response, const Album &album)
-{
-    Page<Track> page;
-    page.next = response.value("next").toString();
-    page.total = response.value("total").toInt();
-    for (const QJsonValue &v : response.value("items").toArray()) {
-        if (!v.isObject())
-            continue;
-        Track t = Track::fromJson(v.toObject());
-        t.album = album;
-        page.items.append(t);
-    }
-    return page;
-}
-
-SearchResults SearchResults::fromJson(const QJsonObject &response)
-{
-    // Each type is a separate "page": {"tracks": {"items": […]}, "artists": {…}, …}.
-    // Lists may contain null (unavailable items); skip them.
-    const auto items = [&](const char *key) { return response.value(key).toObject().value("items").toArray(); };
-    SearchResults r;
-    for (const QJsonValue &v : items("tracks"))
-        if (v.isObject())
-            r.tracks.append(Track::fromJson(v.toObject()));
-    for (const QJsonValue &v : items("artists"))
-        if (v.isObject())
-            r.artists.append(Artist::fromJson(v.toObject()));
-    for (const QJsonValue &v : items("albums"))
-        if (v.isObject())
-            r.albums.append(Album::fromJson(v.toObject()));
-    for (const QJsonValue &v : items("playlists"))
-        if (v.isObject())
-            r.playlists.append(Playlist::fromJson(v.toObject()));
-    return r;
+    return tracks;
 }
 
 Device Device::fromJson(const QJsonObject &obj)
@@ -187,13 +102,6 @@ PlaybackState PlaybackState::fromJson(const QJsonObject &obj)
     if (item.isObject() && type == QLatin1String("track"))
         s.track = Track::fromJson(item.toObject());
     return s;
-}
-
-UserProfile UserProfile::fromJson(const QJsonObject &obj)
-{
-    return { obj.value("id").toString(),
-             obj.value("display_name").toString(),
-             obj.value("product").toString() };
 }
 
 } // namespace spotify

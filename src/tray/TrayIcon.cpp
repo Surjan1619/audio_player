@@ -19,14 +19,26 @@ TrayIcon::TrayIcon(QObject *parent)
     m_previousAction = m_menu->addAction("⏮  Previous", this, &TrayIcon::previousRequested);
     m_playPauseAction = m_menu->addAction("▶  Play", this, &TrayIcon::playPauseRequested);
     m_nextAction = m_menu->addAction("⏭  Next", this, &TrayIcon::nextRequested);
+    m_copyLinkAction = m_menu->addAction("Copy track link", this, &TrayIcon::copyLinkRequested);
     m_controlsSeparator = m_menu->addSeparator();
     setNowPlaying({}, {}, false);
 
-    m_menu->addAction("Show / hide window", this, &TrayIcon::toggleWindowRequested);
-    // Checkable item: turn the top bar on/off.
-    m_topBarAction = m_menu->addAction("Top bar");
-    m_topBarAction->setCheckable(true);
-    connect(m_topBarAction, &QAction::toggled, this, &TrayIcon::topBarToggled);
+    m_islandAction = m_menu->addAction("Show island");
+    m_islandAction->setCheckable(true);
+    connect(m_islandAction, &QAction::toggled, this, &TrayIcon::islandToggled);
+    m_calmAction = m_menu->addAction("Calm animations");
+    m_calmAction->setCheckable(true);
+    connect(m_calmAction, &QAction::toggled, this, &TrayIcon::calmToggled);
+    m_autostartAction = m_menu->addAction("Start at login");
+    m_autostartAction->setCheckable(true);
+    connect(m_autostartAction, &QAction::toggled, this, &TrayIcon::autostartToggled);
+    m_loginAction = m_menu->addAction(QString(), this, [this] {
+        if (m_loggedIn)
+            emit logoutRequested();
+        else
+            emit loginRequested();
+    });
+    setLoggedIn(false);
     m_menu->addSeparator();
     m_menu->addAction("Quit", this, &TrayIcon::quitRequested);
     setContextMenu(m_menu);
@@ -41,17 +53,35 @@ TrayIcon::~TrayIcon()
     delete m_menu;
 }
 
-void TrayIcon::setTopBarChecked(bool checked)
+void TrayIcon::setIslandChecked(bool checked)
 {
-    const QSignalBlocker blocker(m_topBarAction);   // do not emit topBarToggled in response
-    m_topBarAction->setChecked(checked);
+    const QSignalBlocker blocker(m_islandAction);   // do not emit islandToggled in response
+    m_islandAction->setChecked(checked);
+}
+
+void TrayIcon::setCalmChecked(bool checked)
+{
+    const QSignalBlocker blocker(m_calmAction);
+    m_calmAction->setChecked(checked);
+}
+
+void TrayIcon::setAutostartChecked(bool checked)
+{
+    const QSignalBlocker blocker(m_autostartAction);
+    m_autostartAction->setChecked(checked);
+}
+
+void TrayIcon::setLoggedIn(bool loggedIn)
+{
+    m_loggedIn = loggedIn;
+    m_loginAction->setText(loggedIn ? "Log out" : "Log in to Spotify");
 }
 
 void TrayIcon::setNowPlaying(const QString &title, const QString &artists, bool isPlaying)
 {
     const bool hasTrack = !title.isEmpty();
     for (QAction *a : { m_nowPlayingAction, m_previousAction, m_playPauseAction, m_nextAction,
-                        m_controlsSeparator })
+                        m_copyLinkAction, m_controlsSeparator })
         a->setVisible(hasTrack);
 
     if (!hasTrack) {
@@ -62,17 +92,19 @@ void TrayIcon::setNowPlaying(const QString &title, const QString &artists, bool 
     // Long titles in the menu are elided so the menu does not stretch across half the screen.
     m_nowPlayingAction->setText(line.size() > 60 ? line.left(57) + QStringLiteral("…") : line);
     m_playPauseAction->setText(isPlaying ? "⏸  Pause" : "▶  Play");
-    setToolTip((isPlaying ? QStringLiteral("▶ ") : QStringLiteral("⏸ ")) + line);
+    // Every change goes to GNOME over D-Bus, so do not repeat the same text on each poll.
+    const QString tip = (isPlaying ? QStringLiteral("▶ ") : QStringLiteral("⏸ ")) + line;
+    if (toolTip() != tip)
+        setToolTip(tip);
 }
 
 void TrayIcon::onActivated(QSystemTrayIcon::ActivationReason reason)
 {
     if (reason == QSystemTrayIcon::Trigger)
-        emit toggleWindowRequested();
+        emit activateRequested();
 }
 
-// The icon is drawn in code so the first stage does not depend on files and the SVG plugin.
-// Later it will be replaced with a proper icon from resources/icons/.
+// The icon is drawn in code: no files and no SVG plugin needed.
 QIcon TrayIcon::makeIcon()
 {
     QPixmap pix(64, 64);
@@ -81,7 +113,7 @@ QIcon TrayIcon::makeIcon()
     QPainter p(&pix);
     p.setRenderHint(QPainter::Antialiasing);
     p.setPen(Qt::NoPen);
-    p.setBrush(QColor("#8f72ff"));          // purple circle: the accent colour from Theme.qml
+    p.setBrush(QColor("#8f72ff"));          // purple circle: the accent colour of the island
     p.drawEllipse(4, 4, 56, 56);
 
     p.setBrush(QColor("#ffffff"));          // white "play" triangle

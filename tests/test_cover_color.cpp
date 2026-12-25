@@ -17,7 +17,7 @@ private slots:
         QImage img(100, 100, QImage::Format_RGB32);
         img.fill(QColor(128, 128, 128));
         QPainter(&img).fillRect(0, 0, 35, 35, QColor(220, 30, 40));
-        const QColor c = CoverColor::dominantColor(img);
+        const QColor c = dominantColor(img);
         QVERIFY(c.isValid());
         QVERIFY2(c.hsvHue() < 15 || c.hsvHue() > 345, qPrintable(c.name()));
     }
@@ -28,7 +28,7 @@ private slots:
         QImage img(64, 64, QImage::Format_RGB32);
         img.fill(Qt::black);
         QPainter(&img).fillRect(0, 0, 32, 64, Qt::white);
-        const QColor c = CoverColor::dominantColor(img);
+        const QColor c = dominantColor(img);
         QVERIFY(c.hsvSaturationF() < 0.15f);
     }
 
@@ -38,14 +38,14 @@ private slots:
         QImage img(64, 64, QImage::Format_RGB32);
         img.fill(QColor(10, 10, 14));
         QPainter(&img).fillRect(0, 0, 64, 20, QColor(20, 40, 160));
-        const QColor c = CoverColor::dominantColor(img);
+        const QColor c = dominantColor(img);
         QVERIFY(c.valueF() >= 0.54f);
         QVERIFY2(c.hsvHue() > 200 && c.hsvHue() < 260, qPrintable(c.name()));
     }
 
     void nullImageGivesInvalidColor()
     {
-        QVERIFY(!CoverColor::dominantColor(QImage()).isValid());
+        QVERIFY(!dominantColor(QImage()).isValid());
     }
 };
 

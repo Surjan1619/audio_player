@@ -1,26 +1,15 @@
 #include "CoverColor.h"
 
-#include "CachingNetworkFactory.h"
-
-#include <QBuffer>
-#include <QCoreApplication>
 #include <QImage>
-#include <QImageReader>
-#include <QNetworkAccessManager>
-#include <QNetworkReply>
-#include <QNetworkRequest>
 
 #include <array>
-#include <cmath>
 
 namespace {
 constexpr int kSampleSize = 48;   // 48×48 = 2304 pixels: enough to tell the colour
 constexpr int kHueBuckets = 24;   // hues are grouped in 15° buckets
 }
 
-// ---------------- Algorithm ----------------
-
-QColor CoverColor::dominantColor(const QImage &source)
+QColor dominantColor(const QImage &source)
 {
     if (source.isNull())
         return {};
@@ -88,89 +77,4 @@ QColor CoverColor::dominantColor(const QImage &source)
         s = qBound(0.45f, s, 0.85f);
     v = qBound(0.55f, v, 0.8f);
     return QColor::fromHsvF(h, s, v);
-}
-
-// ---------------- CoverColor (QML item) ----------------
-
-CoverColor::CoverColor(QObject *parent)
-    : QObject(parent)
-{
-    connect(CoverColorService::instance(), &CoverColorService::colorReady, this,
-            [this](const QUrl &url, const QColor &color) {
-                if (url == m_source)
-                    setColor(color);
-            });
-}
-
-void CoverColor::setSource(const QUrl &source)
-{
-    if (m_source == source)
-        return;
-    m_source = source;
-    emit sourceChanged();
-
-    if (!m_source.isValid() || m_source.isEmpty()) {
-        setColor({});
-        return;
-    }
-    const QColor known = CoverColorService::instance()->cached(m_source);
-    if (known.isValid()) {
-        setColor(known);   // already computed: instant
-        return;
-    }
-    // Keep the old colour while the new one is computed: the background flows smoothly instead of blinking.
-    CoverColorService::instance()->request(m_source);
-}
-
-void CoverColor::setColor(const QColor &color)
-{
-    if (m_color == color)
-        return;
-    m_color = color;
-    emit colorChanged();
-}
-
-// ---------------- CoverColorService ----------------
-
-CoverColorService *CoverColorService::instance()
-{
-    static CoverColorService *service = new CoverColorService(QCoreApplication::instance());
-    return service;
-}
-
-CoverColorService::CoverColorService(QObject *parent)
-    : QObject(parent)
-    , m_network(CachingNetworkFactory().create(this))   // the same disk cache as the covers
-{
-}
-
-void CoverColorService::request(const QUrl &url)
-{
-    if (m_pending.contains(url))
-        return;
-    m_pending.insert(url, true);
-
-    QNetworkRequest request(url);
-    // The cover is most likely already in the disk cache (QML showed it), so take it from there without the network.
-    request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::PreferCache);
-    QNetworkReply *reply = m_network->get(request);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, url] {
-        reply->deleteLater();
-        m_pending.remove(url);
-        if (reply->error() != QNetworkReply::NoError)
-            return;   // no cover: the fallback colour stays
-
-        // Ask the decoder to scale the image down right away: JPEG can do this almost for free.
-        QByteArray data = reply->readAll();
-        QBuffer buffer(&data);
-        QImageReader reader(&buffer);
-        reader.setScaledSize(QSize(kSampleSize * 2, kSampleSize * 2));
-        const QColor color = CoverColor::dominantColor(reader.read());
-        if (!color.isValid())
-            return;
-        if (m_cache.size() > 500)
-            m_cache.clear();   // simple protection against unbounded growth
-        m_cache.insert(url, color);
-        emit colorReady(url, color);
-    });
 }

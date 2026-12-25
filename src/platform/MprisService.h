@@ -19,7 +19,9 @@ class QDBusServiceWatcher;
 //
 // The official Spotify registers its own MPRIS. If it is running, ours is not needed (otherwise the menu
 // would show two identical players), so we watch its name on the bus and turn on
-// only when it is absent (e.g. music plays on the phone and Spotify is not running in the background).
+// only when it is absent (e.g. music plays on the phone and Spotify is not running here).
+// While it runs, it tells the whole desktop about every change, so we listen and refresh right
+// away (officialChanged) instead of polling more often.
 class MprisService : public QObject
 {
     Q_OBJECT
@@ -41,6 +43,7 @@ public:
 signals:
     void raiseRequested();
     void quitRequested();
+    void officialChanged();   // the Spotify app on this computer: another track, pause, volume…
     void seeked(qlonglong positionUs);   // → the D-Bus Seeked signal
 
 private:

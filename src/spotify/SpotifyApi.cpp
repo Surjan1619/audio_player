@@ -14,6 +14,9 @@ using spotify::ApiError;
 namespace {
 const QString kBaseUrl = QStringLiteral("https://api.spotify.com/v1");
 constexpr int kMaxAttempts = 3;   // the first attempt + up to two retries (401/429)
+// A 429 with a wait up to this long is waited out and the request retried (Spotify's normal
+// rolling 30-second limit). Longer means "banned for a while": requests fail with a message.
+constexpr int kMaxRetryWaitSeconds = 30;
 
 // Spotify sends errors like this: {"error": {"status": 404, "message": "No active device found"}}
 QString errorMessageFrom(const QByteArray &body)
@@ -28,23 +31,14 @@ QJsonObject jsonObject(const QByteArray &body)
 }
 }
 
-SpotifyApi::SpotifyApi(SpotifyAuth &auth, QObject *parent)
+SpotifyApi::SpotifyApi(SpotifyAuth &auth, QNetworkAccessManager &network, QObject *parent)
     : QObject(parent)
     , m_auth(auth)
-    , m_network(new QNetworkAccessManager(this))
+    , m_network(network)
 {
 }
 
 // --- Convenience methods: request + parsing JSON into a struct ---
-
-void SpotifyApi::getProfile(QObject *context, Callback<spotify::UserProfile> done)
-{
-    request("GET", "/me", {}, context, [done](const QByteArray &body, const ApiError &error) {
-        done(error.isError() ? spotify::UserProfile{}
-                             : spotify::UserProfile::fromJson(jsonObject(body)),
-             error);
-    });
-}
 
 void SpotifyApi::getPlaybackState(QObject *context,
                                   Callback<std::optional<spotify::PlaybackState>> done)
@@ -69,81 +63,26 @@ void SpotifyApi::getDevices(QObject *context, Callback<QList<spotify::Device>> d
             });
 }
 
-// --- Library ---
+void SpotifyApi::getQueue(QObject *context, Callback<QList<spotify::Track>> done)
+{
+    request("GET", "/me/player/queue", {}, context, [done](const QByteArray &body, const ApiError &error) {
+        done(error.isError() ? QList<spotify::Track>{} : spotify::queueFromJson(jsonObject(body)), error);
+    });
+}
 
 namespace {
-// Parsing a "paged" response: a shared wrapper for playlists and tracks.
-template <typename T, typename Parser>
-SpotifyApi::RawCallback pageParser(SpotifyApi::Callback<spotify::Page<T>> done, Parser parse)
+QString libraryQuery(const QString &uri)
 {
-    return [done = std::move(done), parse](const QByteArray &body, const ApiError &error) {
-        done(error.isError() ? spotify::Page<T>{} : parse(jsonObject(body)), error);
-    };
+    return "?uris=" + QString::fromLatin1(QUrl::toPercentEncoding(uri));
 }
 }
 
-void SpotifyApi::getMyPlaylists(const QString &nextUrl, QObject *context,
-                                Callback<spotify::Page<spotify::Playlist>> done)
+void SpotifyApi::isSaved(const QString &uri, QObject *context, Callback<bool> done)
 {
-    request("GET", nextUrl.isEmpty() ? QStringLiteral("/me/playlists?limit=50") : nextUrl, {},
-            context, pageParser<spotify::Playlist>(std::move(done), spotify::playlistPageFromJson));
-}
-
-void SpotifyApi::getPlaylistTracks(const QString &playlistId, const QString &nextUrl,
-                                   QObject *context, Callback<spotify::Page<spotify::Track>> done)
-{
-    if (!nextUrl.isEmpty()) {
-        request("GET", nextUrl, {}, context,
-                pageParser<spotify::Track>(std::move(done), spotify::trackPageFromJson));
-        return;
-    }
-    // The new path is /items. If the server answers 404, try the old /tracks.
-    const QString id = QString::fromLatin1(QUrl::toPercentEncoding(playlistId));
-    QPointer<QObject> ctx(context);
-    request("GET", "/playlists/" + id + "/items?limit=100", {}, context,
-            [this, id, ctx, done](const QByteArray &body, const ApiError &error) {
-                if (error.httpStatus == 404 && ctx) {
-                    request("GET", "/playlists/" + id + "/tracks?limit=100", {}, ctx,
-                            pageParser<spotify::Track>(done, spotify::trackPageFromJson));
-                    return;
-                }
-                done(error.isError() ? spotify::Page<spotify::Track>{}
-                                     : spotify::trackPageFromJson(jsonObject(body)),
-                     error);
-            });
-}
-
-void SpotifyApi::getSavedTracks(const QString &nextUrl, QObject *context,
-                                Callback<spotify::Page<spotify::Track>> done)
-{
-    request("GET", nextUrl.isEmpty() ? QStringLiteral("/me/tracks?limit=50") : nextUrl, {},
-            context, pageParser<spotify::Track>(std::move(done), spotify::trackPageFromJson));
-}
-
-void SpotifyApi::getAlbumTracks(const spotify::Album &album, const QString &nextUrl,
-                                QObject *context, Callback<spotify::Page<spotify::Track>> done)
-{
-    const QString path = nextUrl.isEmpty()
-        ? "/albums/" + QString::fromLatin1(QUrl::toPercentEncoding(album.id)) + "/tracks?limit=50"
-        : nextUrl;
-    request("GET", path, {}, context,
-            pageParser<spotify::Track>(std::move(done), [album](const QJsonObject &obj) {
-                return spotify::albumTrackPageFromJson(obj, album);
-            }));
-}
-
-void SpotifyApi::search(const QString &query, int limit, QObject *context,
-                        Callback<spotify::SearchResults> done)
-{
-    // Encode the query text: spaces, non-ASCII letters and "&" would otherwise break the URL.
-    const QString path = QStringLiteral("/search?type=track,artist,album,playlist&limit=%1&q=%2")
-                             .arg(limit)
-                             .arg(QString::fromLatin1(QUrl::toPercentEncoding(query)));
-    request("GET", path, {}, context,
-            [done = std::move(done)](const QByteArray &body, const ApiError &error) {
-                done(error.isError() ? spotify::SearchResults{}
-                                     : spotify::SearchResults::fromJson(jsonObject(body)),
-                     error);
+    // The answer is a list with one value per uri: [true]
+    request("GET", "/me/library/contains" + libraryQuery(uri), {}, context,
+            [done](const QByteArray &body, const ApiError &error) {
+                done(QJsonDocument::fromJson(body).array().at(0).toBool(), error);
             });
 }
 
@@ -160,36 +99,6 @@ SpotifyApi::RawCallback onlyError(SpotifyApi::DoneCallback done)
 void SpotifyApi::play(QObject *context, DoneCallback done)
 {
     request("PUT", "/me/player/play", {}, context, onlyError(std::move(done)));
-}
-
-namespace {
-QString playPath(const QString &deviceId)
-{
-    return deviceId.isEmpty()
-               ? QStringLiteral("/me/player/play")
-               : "/me/player/play?device_id=" + QString::fromLatin1(QUrl::toPercentEncoding(deviceId));
-}
-}
-
-void SpotifyApi::playContext(const QString &contextUri, const QString &offsetUri,
-                             const QString &deviceId, QObject *context, DoneCallback done)
-{
-    // Body: {"context_uri": "spotify:playlist:…", "offset": {"uri": "spotify:track:…"}}
-    QJsonObject body{ { "context_uri", contextUri } };
-    if (!offsetUri.isEmpty())
-        body.insert("offset", QJsonObject{ { "uri", offsetUri } });
-    request("PUT", playPath(deviceId), QJsonDocument(body).toJson(QJsonDocument::Compact), context,
-            onlyError(std::move(done)));
-}
-
-void SpotifyApi::playUris(const QStringList &uris, int offset, const QString &deviceId,
-                          QObject *context, DoneCallback done)
-{
-    // Body: {"uris": ["spotify:track:…", …], "offset": {"position": 3}}
-    const QJsonObject body{ { "uris", QJsonArray::fromStringList(uris) },
-                            { "offset", QJsonObject{ { "position", offset } } } };
-    request("PUT", playPath(deviceId), QJsonDocument(body).toJson(QJsonDocument::Compact), context,
-            onlyError(std::move(done)));
 }
 
 void SpotifyApi::pause(QObject *context, DoneCallback done)
@@ -230,6 +139,11 @@ void SpotifyApi::setVolume(int percent, QObject *context, DoneCallback done)
             {}, context, onlyError(std::move(done)));
 }
 
+void SpotifyApi::setSaved(const QString &uri, bool saved, QObject *context, DoneCallback done)
+{
+    request(saved ? "PUT" : "DELETE", "/me/library" + libraryQuery(uri), {}, context, onlyError(std::move(done)));
+}
+
 void SpotifyApi::transferPlayback(const QString &deviceId, bool play, QObject *context,
                                   DoneCallback done)
 {
@@ -248,12 +162,29 @@ void SpotifyApi::request(const QByteArray &verb, const QString &path, const QByt
     send(verb, path, body, QPointer<QObject>(context), std::move(done), 1);
 }
 
+void SpotifyApi::failRateLimited(QPointer<QObject> context, RawCallback done)
+{
+    ApiError error;
+    error.httpStatus = 429;
+    error.message = QStringLiteral("Too many requests: Spotify asks to wait until %1")
+                        .arg(m_blockedUntil.toString(QStringLiteral("HH:mm")));
+    // Asynchronously, like a real answer: callers never get their callback before request() returns.
+    QTimer::singleShot(0, this, [context, done, error] {
+        if (context)
+            done({}, error);
+    });
+}
+
 void SpotifyApi::send(const QByteArray &verb, const QString &path, const QByteArray &body,
                       QPointer<QObject> context, RawCallback done, int attempt)
 {
-    // page.next arrives as a full URL; everything else is a path relative to kBaseUrl.
-    // Full URLs are accepted only from api.spotify.com, so the token never goes to another server.
-    QNetworkRequest req(QUrl(path.startsWith(kBaseUrl + '/') ? path : kBaseUrl + path));
+    // Spotify asked us to wait: do not even send (a request during a ban is just another 429).
+    if (m_blockedUntil.isValid() && QDateTime::currentDateTime() < m_blockedUntil) {
+        failRateLimited(context, std::move(done));
+        return;
+    }
+
+    QNetworkRequest req(QUrl(kBaseUrl + path));
     req.setRawHeader("Authorization", "Bearer " + m_auth.accessToken().toUtf8());
     if (!body.isEmpty())
         req.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
@@ -261,7 +192,7 @@ void SpotifyApi::send(const QByteArray &verb, const QString &path, const QByteAr
     if (verb != "GET")
         req.setHeader(QNetworkRequest::ContentLengthHeader, body.size());
 
-    QNetworkReply *reply = m_network->sendCustomRequest(req, verb, body);
+    QNetworkReply *reply = m_network.sendCustomRequest(req, verb, body);
 
     connect(reply, &QNetworkReply::finished, this,
             [this, reply, verb, path, body, context, done, attempt] {
@@ -280,12 +211,25 @@ void SpotifyApi::send(const QByteArray &verb, const QString &path, const QByteAr
             return;
         }
 
-        // 429: too many requests → wait Retry-After seconds and retry.
-        if (status == 429 && canRetry) {
+        // 429: too many requests. Block ALL requests until Retry-After; retry this one only
+        // if the wait is short, otherwise fail it (see kMaxRetryWaitSeconds).
+        if (status == 429) {
             const int seconds = qMax(1, reply->rawHeader("Retry-After").toInt());
-            qWarning() << "Spotify: rate limited, retrying in" << seconds << "s";
-            QTimer::singleShot(seconds * 1000, this,
-                               [=, this] { send(verb, path, body, context, done, attempt + 1); });
+            const QDateTime until = QDateTime::currentDateTime().addSecs(seconds);
+            if (!m_blockedUntil.isValid() || until > m_blockedUntil) {
+                // Logged once per block, not once per request.
+                if (!m_blockedUntil.isValid() || QDateTime::currentDateTime() >= m_blockedUntil)
+                    qWarning().noquote() << "Spotify: rate limited for" << seconds << "s, until"
+                                         << until.toString(Qt::ISODate);
+                m_blockedUntil = until;
+            }
+            if (canRetry && seconds <= kMaxRetryWaitSeconds) {
+                // +250 ms: the timer must not fire a hair before m_blockedUntil and fail its own retry.
+                QTimer::singleShot(seconds * 1000 + 250, this,
+                                   [=, this] { send(verb, path, body, context, done, attempt + 1); });
+            } else {
+                failRateLimited(context, done);
+            }
             return;
         }
 

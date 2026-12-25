@@ -2,24 +2,24 @@
 
 #include "spotify/Models.h"
 
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QObject>
 #include <QTimer>
 #include <QUrl>
-#include <QVariantList>
 
-#include <functional>
-#include <QtQml/qqmlregistration.h>
+#include <optional>
 
 class SpotifyApi;
 class SpotifyAuth;
 namespace spotify { struct ApiError; }   // declared in SpotifyApi.h; a forward declaration is enough here
 
-// The player "remote": what the UI works with (main window, top bar and tray).
+// The player "remote": what the UI works with (the island, the tray and MPRIS).
 //
 // What it does:
 //   • every few seconds asks Spotify what is playing (the Web API does not push events);
-//   • between polls advances the track progress itself, so the bar moves smoothly;
+//     how often depends on whether anyone is looking, see setAttention();
+//   • between polls counts the track progress itself, and asks again when the track should end;
 //   • runs commands: play/pause, next/previous, seeking, volume, switching devices.
 //
 // Commands are "optimistic": the UI changes immediately (e.g. ⏸ → ▶), and half a second later
@@ -27,29 +27,6 @@ namespace spotify { struct ApiError; }   // declared in SpotifyApi.h; a forward 
 class PlayerController : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_UNCREATABLE("Created in main.cpp")
-
-    // Track and device properties change together → one shared stateChanged signal.
-    Q_PROPERTY(bool hasPlayback READ hasPlayback NOTIFY stateChanged)
-    Q_PROPERTY(bool isPlaying READ isPlaying NOTIFY stateChanged)
-    Q_PROPERTY(QString title READ title NOTIFY stateChanged)
-    Q_PROPERTY(QString trackUri READ trackUri NOTIFY stateChanged)   // to highlight the track in a list
-    Q_PROPERTY(QString artists READ artists NOTIFY stateChanged)
-    Q_PROPERTY(QString albumName READ albumName NOTIFY stateChanged)
-    Q_PROPERTY(QUrl coverUrl READ coverUrl NOTIFY stateChanged)
-    Q_PROPERTY(int durationMs READ durationMs NOTIFY stateChanged)
-    Q_PROPERTY(QString deviceName READ deviceName NOTIFY stateChanged)
-    Q_PROPERTY(int volume READ volume NOTIFY stateChanged)
-    Q_PROPERTY(bool shuffle READ shuffle NOTIFY stateChanged)
-    Q_PROPERTY(QString repeatMode READ repeatMode NOTIFY stateChanged)   // "off", "context", "track"   // -1 = the device does not allow volume changes
-    // Progress changes several times a second: a separate signal, so not everything gets redrawn.
-    Q_PROPERTY(int progressMs READ progressMs NOTIFY progressChanged)
-    // Device list for QML: [{id, name, type, isActive}, …]
-    Q_PROPERTY(QVariantList devices READ devices NOTIFY devicesChanged)
-    Q_PROPERTY(QString errorString READ errorString NOTIFY errorStringChanged)
-    // true: a command (▶, play a playlist) is waiting for a device to appear (Spotify is starting in the background)
-    Q_PROPERTY(bool waitingForDevice READ waitingForDevice NOTIFY waitingForDeviceChanged)
 
 public:
     PlayerController(SpotifyApi &api, SpotifyAuth &auth, QObject *parent = nullptr);
@@ -74,83 +51,88 @@ public:
         return (m_state && !m_state->repeat.isEmpty()) ? m_state->repeat : QStringLiteral("off");
     }
     int progressMs() const;
-    QVariantList devices() const;
+    const QList<spotify::Device> &devices() const { return m_devices; }
+    const QList<spotify::Track> &queue() const { return m_queue; }
+    // Is the current track in "Liked Songs"? Empty: not known.
+    std::optional<bool> liked() const { return m_liked; }
     QString errorString() const { return m_errorString; }
-    bool waitingForDevice() const { return bool(m_pendingCommand); }
 
-    // Ask Spotify for the current state and the device list.
-    Q_INVOKABLE void refresh();
+    // How closely the user is looking. Every poll is a network request that wakes the computer
+    // up, and Spotify limits their number, so the less is visible, the less often we ask.
+    enum class Attention {
+        Hidden,    // a thin line: only the tray and the GNOME menu show the track
+        Glance,    // the compact capsule
+        Focused,   // the mini player is open
+    };
+    void setAttention(Attention attention);
 
-    // "Our own" device is librespot on this computer. When it appears in the list and nothing
-    // is playing anywhere, playback is moved to it (without starting the music).
-    // If something is already playing on the phone, we do not take over: the user switches manually.
-    void setPreferredDeviceName(const QString &name);
+    void refresh();          // ask Spotify what is playing
+    void refreshDevices();   // the device list: only when it is needed
+    void refreshQueue();     // likewise
+    void refreshSoon();      // ask again in a moment (something has probably changed)
 
     // Commands
-    Q_INVOKABLE void togglePlay();
-    Q_INVOKABLE void play();
-    Q_INVOKABLE void pause();
-    Q_INVOKABLE void next();
-    Q_INVOKABLE void previous();
-    Q_INVOKABLE void seek(int positionMs);
-    Q_INVOKABLE void setVolume(int percent);
-    Q_INVOKABLE void transferTo(const QString &deviceId);
-    Q_INVOKABLE void setShuffle(bool on);
-    Q_INVOKABLE void toggleShuffle() { setShuffle(!shuffle()); }
-    Q_INVOKABLE void setRepeatMode(const QString &mode);
+    void togglePlay();
+    void play();
+    void pause();
+    void next();
+    void previous();
+    void seek(int positionMs);
+    void setVolume(int percent);
+    void transferTo(const QString &deviceId);
+    void setShuffle(bool on);
+    void toggleShuffle() { setShuffle(!shuffle()); }
+    void setRepeatMode(const QString &mode);
     // Cycle repeat like Spotify does: off → playlist → track → off.
-    Q_INVOKABLE void cycleRepeat();
-    Q_INVOKABLE void seekBy(int deltaMs);   // seek relative to the current position (←/→)
-    Q_INVOKABLE void changeVolumeBy(int delta);
-    // Play a playlist (contextUri = "spotify:playlist:…") starting from track trackUri.
-    Q_INVOKABLE void playContext(const QString &contextUri, const QString &trackUri);
-    // Play a list of tracks starting at position index (for "Liked Songs").
-    Q_INVOKABLE void playTracks(const QStringList &uris, int index);
+    void cycleRepeat();
+    void seekBy(int deltaMs);   // seek relative to the current position (←/→)
+    void changeVolumeBy(int delta);
+    void toggleLike();
+
+    // Sleep timer: pause after some minutes, or when the current track ends.
+    static constexpr int kSleepAtTrackEnd = -1;
+    void setSleep(int minutes);   // 0: off
+    int sleepMode() const { return m_sleepMode; }
+    QDateTime sleepAt() const { return m_sleepAt; }
 
 signals:
     void stateChanged();
-    void progressChanged();
     void devicesChanged();
     void errorStringChanged();
-    void waitingForDeviceChanged();
-    void trackChanged();   // the track changed (by id): useful for cover animations and notifications
+    void trackChanged();   // by id
 
 private:
     const spotify::Track *track() const;
     void applyState(const std::optional<spotify::PlaybackState> &state);
-    void refreshSoon();   // re-check the state shortly after a command
+    void updatePolling();
+    void updateLiked();
+    void armSleepAtTrackEnd();
+    void fallAsleep();
     void onCommandFinished(const spotify::ApiError &error);   // shared handler for command responses
     void setError(const QString &message);
     void onLoginStateChanged();
-    void maybeTransferToPreferred();
-    QString preferredDeviceId() const;   // id of "our own" device if it is in the list right now
-    // Which device to send new music to: empty = the active one; otherwise "our own" or the first one.
-    // false: there are no devices at all (the error has already been shown).
-    bool pickTargetDevice(QString *deviceId);
-    // No devices yet, but "our own" will appear soon (Spotify is starting in the background)?
-    // Then remember the command and run it as soon as the device shows up in the list.
-    bool deferUntilDevice(std::function<void()> command);
-    void setPendingCommand(std::function<void()> command);
 
     SpotifyApi &m_api;
     SpotifyAuth &m_auth;
 
     std::optional<spotify::PlaybackState> m_state;   // empty = nothing is playing
     QList<spotify::Device> m_devices;
+    QList<spotify::Track> m_queue;
+    std::optional<bool> m_liked;
+    QString m_likedUri;   // the track m_liked is about (or is being asked about)
+    int m_sleepMode = 0;
+    QDateTime m_sleepAt;
+    QTimer m_sleepTimer;
     QString m_errorString;
-    QString m_preferredDeviceName;
-    bool m_autoTransferDone = false;   // auto-transfer only once per session
+    Attention m_attention = Attention::Glance;
 
     // Progress: m_state->progressMs is the value at the time of the last Spotify response,
     // m_progressClock is how much time has passed since. Current position = their sum (while playing).
     QElapsedTimer m_progressClock;
 
     QTimer m_pollTimer;       // Spotify polling
-    QTimer m_progressTimer;   // progress redraw
+    QTimer m_trackEndTimer;   // fires when the track should have ended
     QTimer m_refreshSoonTimer;
     QTimer m_followUpTimer;   // second re-check one second after a command
-
-    // Deferred command (see deferUntilDevice) and how long to wait for it before giving up.
-    std::function<void()> m_pendingCommand;
-    QTimer m_pendingTimeout;
+    QTimer m_volumeTimer;     // a turn of the wheel is many steps: send only the last value
 };

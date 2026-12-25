@@ -21,8 +21,6 @@ namespace spotify {
 struct Artist {
     QString id;
     QString name;
-    QString uri;      // "spotify:artist:…": can be played as a context (top tracks)
-    QUrl imageUrl;    // the photo exists only in full objects (search); empty in tracks
 
     static Artist fromJson(const QJsonObject &obj);
 };
@@ -30,13 +28,7 @@ struct Artist {
 struct Album {
     QString id;
     QString name;
-    QUrl imageUrl;   // the largest cover (Spotify lists them from large to small)
-    QString uri;
-    QList<Artist> artists;
-    QString releaseDate;   // "2001", "2001-11" or "2001-11-26": precision varies
-    int totalTracks = 0;
-
-    QString artistNames() const;
+    QUrl imageUrl;   // the smallest cover that is still sharp in the island (~300 px)
 
     static Album fromJson(const QJsonObject &obj);
 };
@@ -55,50 +47,10 @@ struct Track {
     static Track fromJson(const QJsonObject &obj);
 };
 
-struct Playlist {
-    QString id;
-    QString uri;
-    QString name;
-    QUrl imageUrl;
-    int trackCount = 0;
-    QString ownerName;   // who created the playlist
+// Response of GET /me/player/queue: what plays next. Podcast episodes are skipped.
+QList<Track> queueFromJson(const QJsonObject &response);
 
-    static Playlist fromJson(const QJsonObject &obj);
-};
-
-// A "page" of a list. Spotify returns long lists in parts (50–100 items each):
-// items is this part, next is the full URL of the next part (empty if this is the last one),
-// total is the total number of items.
-template <typename T>
-struct Page {
-    QList<T> items;
-    QString next;
-    int total = 0;
-};
-
-// Response of GET /me/playlists
-Page<Playlist> playlistPageFromJson(const QJsonObject &response);
-
-// Response of GET /playlists/{id}/items (formerly /tracks) and GET /me/tracks.
-// Each element is a wrapper {"added_at": …, "item"|"track": {the track itself}}.
-// Podcasts and removed tracks (null) are skipped.
-Page<Track> trackPageFromJson(const QJsonObject &response);
-
-// Response of GET /albums/{id}/tracks: tracks come without a wrapper and without an "album" field (the
-// album is already known), so we fill in the album ourselves, for the cover and the list subtitle.
-Page<Track> albumTrackPageFromJson(const QJsonObject &response, const Album &album);
-
-// Search results of GET /search?type=track,artist,album,playlist
-struct SearchResults {
-    QList<Track> tracks;
-    QList<Artist> artists;
-    QList<Album> albums;
-    QList<Playlist> playlists;
-
-    static SearchResults fromJson(const QJsonObject &response);
-};
-
-// A Spotify Connect device: phone, computer, speaker, librespot…
+// A Spotify Connect device: phone, computer, speaker…
 struct Device {
     QString id;
     QString name;
@@ -121,14 +73,6 @@ struct PlaybackState {
     std::optional<Track> track;   // empty if an ad or a podcast is playing
 
     static PlaybackState fromJson(const QJsonObject &obj);
-};
-
-struct UserProfile {
-    QString id;
-    QString displayName;
-    QString product;   // "premium", "free"…: controlling playback requires premium
-
-    static UserProfile fromJson(const QJsonObject &obj);
 };
 
 } // namespace spotify

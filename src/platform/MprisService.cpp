@@ -38,6 +38,9 @@ MprisService::MprisService(PlayerController &player, QObject *parent)
     connect(m_officialWatcher, &QDBusServiceWatcher::serviceOwnerChanged, this,
             &MprisService::updateRegistration);
 
+    bus.connect(kOfficialSpotify, kObjectPath, QStringLiteral("org.freedesktop.DBus.Properties"),
+                QStringLiteral("PropertiesChanged"), this, SIGNAL(officialChanged()));
+
     connect(&m_player, &PlayerController::stateChanged, this, &MprisService::notifyChanged);
     updateRegistration();
 }
